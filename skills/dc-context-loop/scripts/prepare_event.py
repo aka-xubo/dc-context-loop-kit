@@ -91,6 +91,10 @@ def string_list(value: Any, label: str, *, nonempty_items: bool = True) -> list[
     return value
 
 
+def as_dict(value: Any) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
 def validate_requirement(requirement: Any) -> None:
     require(isinstance(requirement, dict), "REQ 缺少完整 requirement")
     common_fields = {"id", "title", "statement", "business_outcomes", "scope", "constraints", "open_questions"}
@@ -255,6 +259,10 @@ def validate_specification(specification: Any) -> None:
         require(set(assertion["outcome_refs"]).issubset(outcome_refs), f"assertions[{index}] 引用了当前 SPEC 中不存在的结果")
         require(assertion["assertion_type"] in {"semantic", "predicate"}, f"assertions[{index}].assertion_type 非法")
         nonempty(assertion["description"], f"assertions[{index}].description")
+        if assertion["assertion_type"] == "predicate":
+            require(isinstance(assertion.get("predicate"), dict), f"assertions[{index}] 为 predicate 时必须定义 predicate")
+        else:
+            require("predicate" not in assertion, f"assertions[{index}] 为 semantic 时不能定义 predicate")
         assertion_ids.append(assertion["id"])
     require(len(assertion_ids) == len(set(assertion_ids)), "specification.assertions ID 不能重复")
 
@@ -347,6 +355,10 @@ def validate_specification_delta(specification: dict[str, Any]) -> None:
             require(isinstance(object_id, str) and pattern.fullmatch(object_id), f"{label} 必须为合法 ID")
             require(object_id not in ids_by_kind["removed"], f"增量 removed 中 ID 不能重复: {object_id}")
             ids_by_kind["removed"].add(object_id)
+
+    for object_type in removed_patterns:
+        require(not (set(changes["removed"][object_type]) & ids_by_kind["added"]), f"删除对象不能同时新增: {object_type}")
+        require(not (set(changes["removed"][object_type]) & ids_by_kind["modified"]), f"删除对象不能同时修改: {object_type}")
 
     require(any(ids_by_kind.values()), "增量 specification 至少需要一项变化")
     require(not (ids_by_kind["added"] & ids_by_kind["modified"]), "同一 ID 不能同时新增和修改")
@@ -1106,6 +1118,8 @@ def render_spec(event: dict[str, Any], effective_specification: dict[str, Any] |
                 f"- 类型：`{item['verification_type']}`",
                 f"- 必需：{'是' if item['required'] else '否'}",
                 f"- 阻断：{'是' if item['blocking'] else '否'}",
+                f"- 证据类型：{markdown_cell(', '.join(as_dict(item.get('evidence_requirements')).get('required_artifact_types', [])) or '未指定')}",
+                f"- 外部验证：{markdown_cell(display(item.get('external_verification')) if item.get('external_verification') else '无')}",
                 "- 覆盖场景：",
             ])
             for scenario_id in item.get("scenario_ids", []):
@@ -1133,6 +1147,7 @@ def render_spec(event: dict[str, Any], effective_specification: dict[str, Any] |
                 f"#### `{item['id']}` · {markdown_cell(item['description'])}",
                 "",
                 f"- 类型：`{item['assertion_type']}`",
+                *( [f"- 判定公式：`{markdown_cell(display(item['predicate']))}`"] if item.get('assertion_type') == 'predicate' and item.get('predicate') else [] ),
                 f"- 所属 CHK：`{item['check_id']}` · {markdown_cell(check['responsibility']) if check else '未解析'}",
                 "- 结果引用：",
             ])

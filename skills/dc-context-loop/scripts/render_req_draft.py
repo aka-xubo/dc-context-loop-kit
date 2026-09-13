@@ -62,6 +62,8 @@ def draft_document(event: dict[str, Any]) -> dict[str, Any]:
 def render(event: dict[str, Any], document: dict[str, Any]) -> str:
     requirement = document["requirement"]
     title = requirement["title"]
+    excluded = requirement["scope"].get("excluded", [])
+    excluded_section = f"\n### 范围外\n\n{list_text(excluded)}\n" if excluded else ""
     return f"""# {title}
 
 ## 当前说明
@@ -89,10 +91,7 @@ def render(event: dict[str, Any], document: dict[str, Any]) -> str:
 ### 范围内
 
 {list_text(requirement['scope']['included'])}
-
-### 范围外
-
-{list_text(requirement['scope']['excluded'])}
+{excluded_section}
 
 ## 约束
 

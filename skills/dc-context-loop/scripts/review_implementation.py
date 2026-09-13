@@ -8,6 +8,7 @@ import json
 import re
 import subprocess
 import sys
+import shlex
 from pathlib import Path
 from typing import Any
 
@@ -155,6 +156,8 @@ def preflight(plan_file: Path, matrix_file: Path | None, spec_file: Path | None)
                 if as_dict(check_item).get("required") is True
                 for assertion in as_list(as_dict(check_item).get("assertions"))
             }
+            check(required_ast <= spec_assertion_ids, "验收矩阵必需 AST 均属于当前 SPEC")
+            check(spec_assertion_ids <= required_ast, "当前 SPEC AST 均已进入验收矩阵")
         else:
             # A confirmed SPEC event is also a valid source for the current
             # matrix when its assertions are represented in specification.*.
@@ -177,7 +180,7 @@ def preflight(plan_file: Path, matrix_file: Path | None, spec_file: Path | None)
     return not errors, lines + errors
 
 
-def review(plan_file: Path, event_file: Path, repository_override: Path | None) -> tuple[bool, list[str]]:
+def review(plan_file: Path, event_file: Path, repository_override: Path | None, execute_checks: bool = False) -> tuple[bool, list[str]]:
     plan_doc = load_yaml(plan_file)
     event_doc = load_yaml(event_file)
     plan = as_dict(plan_doc.get("implementation_plan"))
@@ -267,6 +270,10 @@ def review(plan_file: Path, event_file: Path, repository_override: Path | None) 
         check(isinstance(as_dict(item).get("command"), str) and nonempty(as_dict(item).get("command")), f"开发检查 {index} 有命令")
         check(as_dict(item).get("status") == "PASSED", f"开发检查 {index} 状态为 PASSED")
         check(nonempty(as_dict(item).get("summary")) and as_dict(item).get("summary") not in {"全部通过", "测试通过"}, f"开发检查 {index} 有非汇总摘要")
+        if execute_checks and isinstance(as_dict(item).get("command"), str):
+            command = as_dict(item)["command"]
+            result = subprocess.run(shlex.split(command), cwd=str(root), check=False, capture_output=True, text=True)
+            check(result.returncode == 0, f"开发检查 {index} 实际执行成功")
 
     completion_review = as_dict(plan.get("completion_review"))
     check(completion_review.get("preflight", {}).get("status") == "PASSED", "计划记录自测前覆盖预检通过")
@@ -290,6 +297,7 @@ def main() -> int:
     parser.add_argument("--repository-root", type=Path)
     parser.add_argument("--report-file", type=Path)
     parser.add_argument("--phase", choices=["preflight", "completion"], default="completion")
+    parser.add_argument("--execute-development-checks", action="store_true", help="实际执行 development_checks 命令")
     parser.add_argument("--matrix-file", type=Path, help="自测前覆盖预检使用的验收矩阵 Markdown 文件")
     parser.add_argument("--spec-file", type=Path, help="自测前覆盖预检使用的当前完整 SPEC 事件文件")
     args = parser.parse_args()
@@ -299,7 +307,7 @@ def main() -> int:
         else:
             if args.event_file is None:
                 raise ReviewError("completion 阶段必须提供 --event-file")
-            passed, lines = review(args.plan_file, args.event_file, args.repository_root)
+            passed, lines = review(args.plan_file, args.event_file, args.repository_root, args.execute_development_checks)
     except ReviewError as error:
         print(f"FAILED: {error}", file=sys.stderr)
         return 1

@@ -133,7 +133,7 @@ RED/GREEN/REFACTOR 只记录实现过程，不生成正式 RUN/ART。
 
 ### 自测后程序化完成复核
 
-所有切片的开发自测完成后，运行 `scripts/review_implementation.py`（或等价的受控程序）检查：
+所有切片的开发自测完成后，运行 `scripts/review_implementation.py --execute-development-checks`（或等价的受控程序）实际重跑 `development_checks`，再检查：
 
 - 计划中的切片、CHK/AST 引用、事件 `completed_items` 和 `spec_refs` 一致；
 - 声明的生产文件、测试文件和脚本在目标 commit 中存在，并且实际出现在该 commit 的变更集合中；

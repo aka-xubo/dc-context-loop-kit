@@ -9,7 +9,7 @@ description: 汇总当前定义对应的 RUN/ART 并裁决验收报告。
 
 本技能是 ACCEPTANCE 节点内部的裁决步骤。它不重新执行验证，也不发布独立的收口评论；它审查 `dc-acceptance-verification` 在本地形成的 RUN/ART，按 `targeted` 单次范围或 `full` 全量范围生成逐 AST 结果和最终结论，再把完整结果交回 `dc-context-loop`，由总协调器发布唯一一条 `ACCEPTANCE` 结论事件。`targeted` 只能裁决指定 IMP 的完整切片，`full` 才能裁决当前有效 SPEC 的全部必需、阻断 CHK/AST。
 
-只接受当前唯一 `git_commit` 上、匹配当前 REQ、场景和矩阵摘要的当前 `PASSED` 正式 RUN/ART。根据正式 RUN 的 `assertion_refs` 汇总 AST 覆盖；其 `supporting_run_refs` 引用的辅助 RUN 也必须在当前提交上有效。任一必需阻断 CHK 存在未被有效 PASSED 正式 RUN 覆盖的 AST、失败或阻塞，报告为 `NOT_SATISFIED`。辅助 RUN 不产生 AST 覆盖，不得用 CHK 级 RUN 或辅助 RUN 推定全部 AST 已通过，也不得组合不同提交上的结果。
+只接受当前唯一 `git_commit` 上、匹配当前 REQ、场景和矩阵摘要的当前 `PASSED` 正式 RUN/ART。根据正式 RUN 的 `assertion_refs` 汇总 AST 覆盖；其 `supporting_run_refs` 引用的辅助 RUN 也必须在当前提交上有效。`targeted` 只裁决指定实现展开的范围：范围内有失败证据才是 `NOT_SATISFIED`，范围内缺少证据是 `INCOMPLETE`，范围外 AST 不参与本次结论；只有 `full` 才裁决当前 SPEC 的全部必需阻断 CHK/AST。辅助 RUN 不产生 AST 覆盖，不得用 CHK 级 RUN 或辅助 RUN 推定全部 AST 已通过，也不得组合不同提交上的结果。
 
 RUN 只有在所引 ART 中逐 AST 存在非空 `expected`、`observed`、`status: PASSED` 和可解析的 `evidence_locator` 时才产生覆盖；定位必须能在附件中找到实际依据。CHK 声明的 `evidence_requirements.required_artifact_types` 也必须满足。截图只证明视觉事实，不能替代 `api_exchange`、`state_observation` 或 `command_output` 证据。
 

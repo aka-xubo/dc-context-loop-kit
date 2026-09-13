@@ -277,7 +277,7 @@ IMPLEMENTATION 事件发布时额外提供 `--spec-file <current-effective-spec-
 
 脚本会生成一份人类可读评论和同名机器 YAML 附件，并返回 `duplicate`。REQ 使用完整快照；SPEC 使用完整快照或 `base_spec_ref + changes` 增量；IMPLEMENTATION/ACCEPTANCE 使用独立完成事实。脚本只校验和渲染，不读取历史、不合并增量、不自动路由。相同 `event_id` 已存在时跳过重复发布；不同的 `IMP-*` 或 `ACC-*` 应保留为新的时间线记录。
 
-IMPLEMENTATION 事件准备前还必须在目标实现计划和事件上运行 `dc-context-loop/scripts/review_implementation.py`。该程序执行自测前覆盖预检的结果核对、自测后结构/Git/变更面硬检查，并输出可定位报告；随后由 Agent 完成逐 AST 语义复核并写入 `completion_review`。没有程序复核报告或语义复核未覆盖全部行为 AST 时，不得调用 `prepare_event.py` 发布 READY 事件。
+IMPLEMENTATION 事件准备前还必须在目标实现计划和事件上运行 `dc-context-loop/scripts/review_implementation.py --execute-development-checks`。该程序实际重跑 `development_checks`，执行自测前覆盖预检的结果核对、自测后结构/Git/变更面硬检查，并输出可定位报告；随后由 Agent 完成逐 AST 语义复核并写入 `completion_review`。没有程序复核报告或语义复核未覆盖全部行为 AST 时，不得调用 `prepare_event.py` 发布 READY 事件。
 
 REQ 评论展示本次完整快照；SPEC 评论展示本次完整快照或增量变化；实现完成评论展示本次摘要、交付面、开发检查和限制，不展示上一次实现对比。摘要由结构化事件生成，不手工维护第二份内容。
 
