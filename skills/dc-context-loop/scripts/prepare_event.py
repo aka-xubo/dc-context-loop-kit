@@ -12,6 +12,8 @@ from typing import Any
 
 import yaml
 
+import spec_reader
+
 BLOCK_RE = re.compile(
     r"<!-- DEEP_CREW_EVENT_START -->\s*```yaml\s*(.*?)\s*```\s*<!-- DEEP_CREW_EVENT_END -->",
     re.DOTALL,
@@ -1397,12 +1399,26 @@ def render_spec(event: dict[str, Any], effective_specification: dict[str, Any] |
 
 {questions}
 
+{render_reader_block(event)}
+
 {render_machine_block(event)}"""
 
 
 def event_attachment_filename(event: dict[str, Any]) -> str:
     subject_id = event.get("subject_id") or event["requirement"]["id"]
     return f"{subject_id}-事件.yaml"
+
+
+def reader_attachment_filename(event: dict[str, Any]) -> str:
+    """Return the stable filename for the human-readable SPEC reader."""
+    return f"{event['subject_id']}-阅读器.html"
+
+
+def render_reader_block(event: dict[str, Any]) -> str:
+    return f"""## HTML 阅读器附件
+
+- 文件：`{reader_attachment_filename(event)}`
+- 用途：本地草稿和 Issue 阅读结果使用同一份交互式场景阅读视图。"""
 
 
 def render_machine_block(event: dict[str, Any]) -> str:
@@ -1539,12 +1555,19 @@ def main() -> int:
         ensure_output_not_legacy_drafts(args.output_dir)
         output = args.output_dir / f"{info['event_id']}.md"
         attachment = args.output_dir / event_attachment_filename(event)
+        reader_output = args.output_dir / reader_attachment_filename(event) if info["node"] == "SPEC" else None
         machine = yaml.safe_dump({"document_type": "deep_crew_delivery_event", "event": event}, allow_unicode=True, sort_keys=False)
         rendered = render(event, ("SPEC", effective_specification) if effective_specification is not None else specification)
         args.output_dir.mkdir(parents=True, exist_ok=True)
         attachment.write_text(machine, encoding="utf-8")
         output.write_text(rendered, encoding="utf-8")
-        print(json.dumps({"issue": args.issue, "event_id": info["event_id"], "duplicate": duplicate, "comment_file": str(output.resolve()), "attachment_file": str(attachment.resolve())}, ensure_ascii=False, indent=2))
+        if reader_output is not None:
+            effective_for_reader = effective_specification or event["specification"]
+            reader_output.write_text(spec_reader.render(event, effective_for_reader), encoding="utf-8")
+        result = {"issue": args.issue, "event_id": info["event_id"], "duplicate": duplicate, "comment_file": str(output.resolve()), "attachment_file": str(attachment.resolve())}
+        if reader_output is not None:
+            result["reader_file"] = str(reader_output.resolve())
+        print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
     except (EventError, OSError, ValueError, json.JSONDecodeError, yaml.YAMLError) as error:
         print(json.dumps({"error": str(error)}, ensure_ascii=False), file=sys.stderr)

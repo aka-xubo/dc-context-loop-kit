@@ -1350,6 +1350,12 @@ class ContextLoopTest(unittest.TestCase):
             self.assertIn("SPEC-001 当前验收规格", content)
             self.assertNotIn("DEEP_CREW_EVENT_START", content)
             self.assertIn("YAML 附件：`SPEC-001-事件.yaml`", content)
+            reader = (output_dir / "SPEC-001-阅读器.html").read_text(encoding="utf-8")
+            self.assertIn("<!doctype html>", reader)
+            self.assertIn("场景说明", reader)
+            self.assertIn("如何验收", reader)
+            self.assertIn("对应预期结果（THEN-001）", reader)
+            self.assertIn("系统拒绝登录", reader)
             self.assertIn("## 评审摘要", content)
             self.assertIn("需求目标：让负责人无需手工查找编号或跨章节比对", content)
             self.assertIn("规格状态：`CONFIRMED`", content)
@@ -1366,14 +1372,14 @@ class ContextLoopTest(unittest.TestCase):
             self.assertNotIn("原子断言详情", content)
             self.assertNotIn("<br", content)
 
-    def test_spec_draft_renderer_matches_prepare_event_comment(self) -> None:
+    def test_spec_draft_renderer_matches_prepare_event_reader(self) -> None:
         draft_document = specification_event("EVT-SPEC-DRAFT-CONSISTENCY")
         formal_document = specification_event("EVT-SPEC-FORMAL-CONSISTENCY")
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             draft_file = root / "draft-event.yaml"
             formal_file = root / "formal-event.yaml"
-            draft_output = root / "draft.md"
+            draft_output = root / "draft.html"
             formal_dir = root / "formal"
             draft_file.write_text(yaml.safe_dump(draft_document, allow_unicode=True, sort_keys=False), encoding="utf-8")
             formal_file.write_text(yaml.safe_dump(formal_document, allow_unicode=True, sort_keys=False), encoding="utf-8")
@@ -1388,9 +1394,9 @@ class ContextLoopTest(unittest.TestCase):
             )
             self.assertEqual(draft_result.returncode, 0, draft_result.stderr)
             self.assertEqual(formal_result.returncode, 0, formal_result.stderr)
-            draft = draft_output.read_text(encoding="utf-8").replace("EVT-SPEC-DRAFT-CONSISTENCY", "EVT-SPEC-CONSISTENCY")
-            draft = draft.replace("规格状态：`DRAFT`", "规格状态：`CONFIRMED`").replace("当前需要确认：待确认", "当前需要确认：已确认，依据本事件").replace("- 待确认\n", "- 已确认，依据本事件\n")
-            formal = (formal_dir / "EVT-SPEC-FORMAL-CONSISTENCY.md").read_text(encoding="utf-8").replace("EVT-SPEC-FORMAL-CONSISTENCY", "EVT-SPEC-CONSISTENCY")
+            draft = draft_output.read_text(encoding="utf-8")
+            draft = draft.replace("DRAFT", "CONFIRMED").replace("待确认草稿", "已确认规格").replace("待负责人确认", "已确认，依据当前事件")
+            formal = (formal_dir / "SPEC-001-阅读器.html").read_text(encoding="utf-8")
             self.assertEqual(draft, formal)
 
     def test_incremental_spec_validates_and_renders_changes(self) -> None:
@@ -1429,7 +1435,7 @@ class ContextLoopTest(unittest.TestCase):
             root = Path(temporary)
             base_file = root / "base.yaml"
             delta_file = root / "delta.yaml"
-            output_file = root / "draft.md"
+            output_file = root / "draft.html"
             base_file.write_text(yaml.safe_dump(base, allow_unicode=True, sort_keys=False), encoding="utf-8")
             delta_file.write_text(yaml.safe_dump(delta, allow_unicode=True, sort_keys=False), encoding="utf-8")
             result = subprocess.run(
@@ -1440,13 +1446,12 @@ class ContextLoopTest(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             content = output_file.read_text(encoding="utf-8")
-            self.assertIn("SPEC-002 验收规格增量", content)
+            self.assertIn("增量验收规格", content)
             self.assertIn("SCN-002", content)
             self.assertIn("CHK-002", content)
             self.assertIn("AST-002", content)
             self.assertNotIn("DEEP_CREW_EVENT_START", content)
-            self.assertIn("YAML 附件：`SPEC-002-事件.yaml`", content)
-            self.assertIn("`SCN-002.THEN-002`：系统进入验收流程", content)
+            self.assertIn("系统进入验收流程", content)
             self.assertIn("SCN-001", content)
             self.assertNotIn("未解析", content)
             self.assertNotIn("| SCN | 标题 | 业务结果 | Given | When | Then | 交付面 |", content)
