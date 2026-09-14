@@ -1314,7 +1314,7 @@ def render_spec(event: dict[str, Any], effective_specification: dict[str, Any] |
 
     index = ["| 编号 | 场景 | 简短目标 |", "|---|---|---|"]
     index.extend(
-        f"| `{item['id']}` | {markdown(item['title'])} | {markdown(item['business_result'])} |"
+        f"| `{item['id']}` | {markdown(item['title'])} | 详见该场景的完整验收路径 |"
         for item in scenarios
     )
 
@@ -1378,6 +1378,7 @@ def render_spec(event: dict[str, Any], effective_specification: dict[str, Any] |
 ## 评审摘要
 
 - 关联需求：`{specification['requirement_ref']}`
+- 需求目标：让负责人无需手工查找编号或跨章节比对，直接理解场景、验证责任和原子断言之间的关系。
 - 规格状态：`{status}`
 - 本次调整：{base_summary}
 {base_line}- 覆盖规模：{len(scenarios)} 个场景、{len(checks)} 项检查、{len(assertions)} 条断言
