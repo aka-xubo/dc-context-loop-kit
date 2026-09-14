@@ -99,25 +99,7 @@ def scenario_details(items: list[dict[str, Any]], *, heading: str) -> str:
 
 
 def merge(base: dict[str, Any], delta: dict[str, Any]) -> dict[str, Any]:
-    result = {
-        "requirement_ref": base["requirement_ref"],
-        "scenarios": copy.deepcopy(base["scenarios"]),
-        "checks": copy.deepcopy(base["checks"]),
-        "assertions": copy.deepcopy(base["assertions"]),
-        "open_questions": copy.deepcopy(delta.get("open_questions", [])),
-    }
-    changes = delta["changes"]
-    for object_type in ("scenarios", "checks", "assertions"):
-        items = {item["id"]: item for item in result[object_type]}
-        for object_id in changes["removed"][object_type]:
-            items.pop(object_id, None)
-        for item in changes["modified"][object_type]:
-            items[item["id"]] = copy.deepcopy(item)
-        for item in changes["added"][object_type]:
-            items[item["id"]] = copy.deepcopy(item)
-        result[object_type] = list(items.values())
-    event_tool.validate_specification(result)
-    return result
+    return event_tool.merge_specification(base, delta)
 
 
 def load_spec(path: Path) -> tuple[dict[str, Any], dict[str, Any]]:

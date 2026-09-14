@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import re
 import subprocess
@@ -364,6 +365,32 @@ def validate_specification_delta(specification: dict[str, Any]) -> None:
     require(not (ids_by_kind["added"] & ids_by_kind["modified"]), "同一 ID 不能同时新增和修改")
     require(not (ids_by_kind["added"] & ids_by_kind["removed"]), "同一 ID 不能同时新增和删除")
     require(not (ids_by_kind["modified"] & ids_by_kind["removed"]), "同一 ID 不能同时修改和删除")
+
+
+def merge_specification(base: dict[str, Any], delta: dict[str, Any]) -> dict[str, Any]:
+    """Apply a validated SPEC delta to a complete base snapshot."""
+    require("changes" not in base, "基础 SPEC 必须是完整快照")
+    require("changes" in delta, "待合并 SPEC 必须是增量")
+    require(base["requirement_ref"] == delta["requirement_ref"], "基础 SPEC 与增量 SPEC 的 requirement_ref 不一致")
+    result = {
+        "requirement_ref": base["requirement_ref"],
+        "scenarios": copy.deepcopy(base["scenarios"]),
+        "checks": copy.deepcopy(base["checks"]),
+        "assertions": copy.deepcopy(base["assertions"]),
+        "open_questions": copy.deepcopy(delta.get("open_questions", [])),
+    }
+    changes = delta["changes"]
+    for object_type in ("scenarios", "checks", "assertions"):
+        items = {item["id"]: item for item in result[object_type]}
+        for object_id in changes["removed"][object_type]:
+            items.pop(object_id, None)
+        for item in changes["modified"][object_type]:
+            items[item["id"]] = copy.deepcopy(item)
+        for item in changes["added"][object_type]:
+            items[item["id"]] = copy.deepcopy(item)
+        result[object_type] = list(items.values())
+    validate_specification(result)
+    return result
 
 
 def validate(event: dict[str, Any]) -> dict[str, Any]:
@@ -1065,7 +1092,7 @@ def render_acceptance(event: dict[str, Any]) -> str:
 {render_machine_block(event)}"""
 
 
-def render_spec(event: dict[str, Any], effective_specification: dict[str, Any] | None = None) -> str:
+def _render_spec_legacy(event: dict[str, Any], effective_specification: dict[str, Any] | None = None) -> str:
     """Render SPEC comments with compact indexes and vertically readable semantics."""
     specification = event["specification"]
     semantic_specification = effective_specification or specification
@@ -1242,6 +1269,136 @@ def render_spec(event: dict[str, Any], effective_specification: dict[str, Any] |
 {render_machine_block(event)}"""
 
 
+def render_spec(event: dict[str, Any], effective_specification: dict[str, Any] | None = None) -> str:
+    """Render a conclusion-first, scenario-oriented SPEC comment."""
+    specification = event["specification"]
+    semantic = effective_specification or specification
+    require("changes" not in semantic, "增量 SPEC 渲染必须提供完整有效快照")
+    scenarios = semantic["scenarios"]
+    checks = semantic["checks"]
+    assertions = semantic["assertions"]
+
+    def markdown(value: Any) -> str:
+        return display(value).replace("|", "\\|").replace("\n", " ")
+
+    check_by_scenario: dict[str, list[dict[str, Any]]] = {item["id"]: [] for item in scenarios}
+    assertions_by_check: dict[str, list[dict[str, Any]]] = {item["id"]: [] for item in checks}
+    then_by_ref = {
+        f"{scenario['id']}.{outcome['id']}": outcome
+        for scenario in scenarios
+        for outcome in scenario.get("then", [])
+    }
+    for check in checks:
+        for scenario_id in check.get("scenario_ids", []):
+            check_by_scenario.setdefault(scenario_id, []).append(check)
+    for assertion in assertions:
+        assertions_by_check.setdefault(assertion["check_id"], []).append(assertion)
+
+    status = "DRAFT" if "DRAFT" in str(event.get("event_id", "")) else "CONFIRMED"
+    required_count = sum(1 for item in checks if item.get("required"))
+    blocking_count = sum(1 for item in checks if item.get("required") and item.get("blocking"))
+    nonblocking_count = sum(1 for item in checks if item.get("required") and not item.get("blocking"))
+    if "changes" in specification:
+        changes = specification["changes"]
+        parts = []
+        for label, key in (("新增", "added"), ("修改", "modified"), ("删除", "removed")):
+            count = sum(len(changes[key][kind]) for kind in ("scenarios", "checks", "assertions"))
+            if count:
+                parts.append(f"{label}{count}项")
+        change_summary = "、".join(parts) or "无对象变化"
+        base_summary = f"相对 `{specification['base_spec_ref']}`：{change_summary}"
+        base_line = f"- 基础 SPEC：`{specification['base_spec_ref']}`\n"
+    else:
+        base_summary = "建立完整规格快照"
+        base_line = ""
+
+    index = ["| 编号 | 场景 | 简短目标 |", "|---|---|---|"]
+    index.extend(
+        f"| `{item['id']}` | {markdown(item['title'])} | {markdown(item['business_result'])} |"
+        for item in scenarios
+    )
+
+    rendered_checks: set[str] = set()
+    rendered_assertions: set[str] = set()
+    sections: list[str] = []
+    for scenario in scenarios:
+        if sections:
+            sections.append("")
+        sections.extend([
+            f"### {markdown(scenario['title'])}（`{scenario['id']}`）",
+            "",
+            f"**目标**：{markdown(scenario['business_result'])}",
+            "",
+            "**前置条件**",
+            *(f"- {markdown(value)}" for value in (scenario.get("given") or ["无"])),
+            "",
+            f"**执行操作**：{markdown(scenario['when'])}",
+            "",
+            "**预期结果**",
+            *(f"- `{outcome['id']}`：{markdown(outcome['statement'])}" for outcome in scenario.get("then", [])),
+            f"- 交付面：{markdown(', '.join(scenario.get('delivery_surfaces', [])) or '无')}",
+            "",
+            "**验证安排**",
+        ])
+        scenario_checks = check_by_scenario.get(scenario["id"], [])
+        if not scenario_checks:
+            sections.append("- 未声明检查项")
+        for check in scenario_checks:
+            check_id = check["id"]
+            if check_id in rendered_checks:
+                sections.append(f"- 复用检查：`{check_id}`")
+                continue
+            rendered_checks.add(check_id)
+            consequence = "失败阻断" if check.get("blocking") else "失败不阻断总体结论"
+            evidence = ", ".join(as_dict(check.get("evidence_requirements")).get("required_artifact_types", [])) or "未指定"
+            sections.append(
+                f"- `{check_id}`：验证方式 `{check['verification_type']}`｜"
+                f"{'必须执行' if check.get('required') else '可选'}｜{consequence}"
+            )
+            sections.append(f"  - 责任：{markdown(check['responsibility'])}")
+            sections.append(f"  - 证据：{markdown(evidence)}")
+            for assertion in assertions_by_check.get(check_id, []):
+                assertion_id = assertion["id"]
+                if assertion_id in rendered_assertions:
+                    sections.append(f"  - 复用断言：`{assertion_id}`")
+                    continue
+                rendered_assertions.add(assertion_id)
+                sections.extend([
+                    f"  - **验收断言 `{assertion_id}`**：{markdown(assertion['description'])}",
+                    f"    - 所属检查：`{check_id}`",
+                    "    - 对应场景结果：",
+                ])
+                for outcome_ref in assertion.get("outcome_refs", []):
+                    sections.append(f"      - `{outcome_ref}`：{markdown(then_by_ref[outcome_ref]['statement']) if outcome_ref in then_by_ref else '未解析'}")
+
+    questions = list_text(specification.get("open_questions", [])) if specification.get("open_questions") else f"- {'待确认' if status == 'DRAFT' else '已确认，依据本事件'}"
+    title = "验收规格增量" if "changes" in specification else "当前验收规格"
+    return f"""[DP:SPEC] {event['subject_id']} {title}
+
+## 评审摘要
+
+- 关联需求：`{specification['requirement_ref']}`
+- 规格状态：`{status}`
+- 本次调整：{base_summary}
+{base_line}- 覆盖规模：{len(scenarios)} 个场景、{len(checks)} 项检查、{len(assertions)} 条断言
+- 检查属性：{required_count} 项必需，其中 {blocking_count} 项失败阻断、{nonblocking_count} 项必需但不阻断
+- 当前需要确认：{'待确认' if status == 'DRAFT' else '已确认，依据本事件'}
+
+## 场景索引
+
+{chr(10).join(index)}
+
+## 按场景验收
+
+{chr(10).join(sections)}
+
+## 未决事项
+
+{questions}
+
+{render_machine_block(event)}"""
+
+
 def event_attachment_filename(event: dict[str, Any]) -> str:
     subject_id = event.get("subject_id") or event["requirement"]["id"]
     return f"{subject_id}-事件.yaml"
@@ -1339,6 +1496,7 @@ def main() -> int:
     parser.add_argument("--issue", required=True)
     parser.add_argument("--comments-json", type=Path)
     parser.add_argument("--requirement-file", type=Path, help="REQ 发布时用于一致性校验的已确认需求草案")
+    parser.add_argument("--base-spec-file", type=Path, help="增量 SPEC 渲染使用的当前基础完整 SPEC 事件")
     parser.add_argument("--spec-file", type=Path, help="IMPLEMENTATION 评论渲染使用的当前有效完整 SPEC 事件")
     parser.add_argument("--verify-git", action="store_true", help="验证事件仓库路径、commit、HEAD 和 tracked 工作区状态")
     parser.add_argument("--output-dir", required=True, type=Path)
@@ -1353,6 +1511,18 @@ def main() -> int:
             require(args.requirement_file is None, "历史 REQ 结构不能使用当前草案一致性入口；请先迁移为统一 REQ 结构")
         else:
             require(args.requirement_file is None, "--requirement-file 只用于 REQ 事件")
+        effective_specification = None
+        if info["node"] == "SPEC":
+            is_delta = "changes" in event["specification"]
+            if is_delta:
+                require(args.base_spec_file is not None, "增量 SPEC 发布前必须提供 --base-spec-file 合并基础快照")
+                base_event = parse_document(args.base_spec_file.resolve())
+                base_info = validate(base_event)
+                require(base_info["node"] == "SPEC", "--base-spec-file 必须指向 SPEC 事件")
+                require(base_event.get("subject_id") == event["specification"]["base_spec_ref"], "基础 SPEC 的 subject_id 与 base_spec_ref 不一致")
+                effective_specification = merge_specification(base_event["specification"], event["specification"])
+            else:
+                require(args.base_spec_file is None, "--base-spec-file 只用于增量 SPEC 事件")
         if args.verify_git:
             verify_git_binding(event)
         comments = load_comments(args.comments_json)
@@ -1369,7 +1539,7 @@ def main() -> int:
         output = args.output_dir / f"{info['event_id']}.md"
         attachment = args.output_dir / event_attachment_filename(event)
         machine = yaml.safe_dump({"document_type": "deep_crew_delivery_event", "event": event}, allow_unicode=True, sort_keys=False)
-        rendered = render(event, specification)
+        rendered = render(event, ("SPEC", effective_specification) if effective_specification is not None else specification)
         args.output_dir.mkdir(parents=True, exist_ok=True)
         attachment.write_text(machine, encoding="utf-8")
         output.write_text(rendered, encoding="utf-8")

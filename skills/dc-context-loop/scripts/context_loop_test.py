@@ -1350,14 +1350,18 @@ class ContextLoopTest(unittest.TestCase):
             self.assertIn("SPEC-001 当前验收规格", content)
             self.assertNotIn("DEEP_CREW_EVENT_START", content)
             self.assertIn("YAML 附件：`SPEC-001-事件.yaml`", content)
-            self.assertIn("| SCN | 标题 | 业务结果 | 交付面 |", content)
-            self.assertIn("### 场景详情", content)
-            self.assertIn("### 检查责任详情", content)
-            self.assertIn("### 原子断言详情", content)
-            self.assertIn("- When：用户提交错误密码", content)
-            self.assertIn("SCN-001.THEN-001` · 登录失败：系统拒绝登录", content)
-            self.assertIn("所属 CHK：`CHK-001` · 验证错误密码被拒绝", content)
+            self.assertIn("## 评审摘要", content)
+            self.assertIn("规格状态：`CONFIRMED`", content)
+            self.assertIn("覆盖规模：1 个场景、1 项检查、1 条断言", content)
+            self.assertIn("| 编号 | 场景 | 简短目标 |", content)
+            self.assertIn("## 按场景验收", content)
+            self.assertIn("**执行操作**：用户提交错误密码", content)
+            self.assertIn("**验证安排**", content)
+            self.assertIn("**验收断言 `AST-001`**：登录请求被拒绝", content)
+            self.assertIn("`SCN-001.THEN-001`：系统拒绝登录", content)
             self.assertNotIn("| SCN | 标题 | 业务结果 | Given | When | Then | 交付面 |", content)
+            self.assertNotIn("检查责任详情", content)
+            self.assertNotIn("原子断言详情", content)
             self.assertNotIn("<br", content)
 
     def test_spec_draft_renderer_matches_prepare_event_comment(self) -> None:
@@ -1383,6 +1387,7 @@ class ContextLoopTest(unittest.TestCase):
             self.assertEqual(draft_result.returncode, 0, draft_result.stderr)
             self.assertEqual(formal_result.returncode, 0, formal_result.stderr)
             draft = draft_output.read_text(encoding="utf-8").replace("EVT-SPEC-DRAFT-CONSISTENCY", "EVT-SPEC-CONSISTENCY")
+            draft = draft.replace("规格状态：`DRAFT`", "规格状态：`CONFIRMED`").replace("当前需要确认：待确认", "当前需要确认：已确认，依据本事件").replace("- 待确认\n", "- 已确认，依据本事件\n")
             formal = (formal_dir / "EVT-SPEC-FORMAL-CONSISTENCY.md").read_text(encoding="utf-8").replace("EVT-SPEC-FORMAL-CONSISTENCY", "EVT-SPEC-CONSISTENCY")
             self.assertEqual(draft, formal)
 
@@ -1390,11 +1395,15 @@ class ContextLoopTest(unittest.TestCase):
         document = incremental_specification_event()
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
+            base = specification_event("EVT-SPEC-DELTA-BASE")
+            base["event"]["subject_id"] = "SPEC-002"
+            base_file = root / "base.yaml"
             event_file = root / "event.yaml"
             output_dir = root / "out"
+            base_file.write_text(yaml.safe_dump(base, allow_unicode=True, sort_keys=False), encoding="utf-8")
             event_file.write_text(yaml.safe_dump(document, allow_unicode=True, sort_keys=False), encoding="utf-8")
             result = subprocess.run(
-                [sys.executable, str(SCRIPT_DIR / "prepare_event.py"), "--event-file", str(event_file), "--issue", "HTW-1", "--output-dir", str(output_dir)],
+                [sys.executable, str(SCRIPT_DIR / "prepare_event.py"), "--event-file", str(event_file), "--base-spec-file", str(base_file), "--issue", "HTW-1", "--output-dir", str(output_dir)],
                 check=False,
                 capture_output=True,
                 text=True,
@@ -1403,12 +1412,11 @@ class ContextLoopTest(unittest.TestCase):
             content = (output_dir / "EVT-SPEC-DELTA.md").read_text(encoding="utf-8")
             self.assertIn("基础 SPEC", content)
             self.assertIn("SPEC-002", content)
-            self.assertIn("新增", content)
             self.assertIn("SCN-002", content)
             self.assertIn("SPEC-002 验收规格增量", content)
-            self.assertIn("### 新增场景", content)
-            self.assertIn("### 新增检查责任", content)
-            self.assertIn("### 新增原子断言", content)
+            self.assertIn("本次调整：相对 `SPEC-002`：新增3项", content)
+            self.assertIn("**验收断言 `AST-002`**", content)
+            self.assertNotIn("未解析", content)
             self.assertNotIn("| SCN | 标题 | 业务结果 | Given | When | Then | 交付面 |", content)
 
     def test_spec_draft_renderer_merges_incremental_view(self) -> None:
@@ -1436,8 +1444,9 @@ class ContextLoopTest(unittest.TestCase):
             self.assertIn("AST-002", content)
             self.assertNotIn("DEEP_CREW_EVENT_START", content)
             self.assertIn("YAML 附件：`SPEC-002-事件.yaml`", content)
-            self.assertIn("SCN-002.THEN-002` · 明确验收授权：系统进入验收流程", content)
-            self.assertNotIn("SCN-001", content)
+            self.assertIn("`SCN-002.THEN-002`：系统进入验收流程", content)
+            self.assertIn("SCN-001", content)
+            self.assertNotIn("未解析", content)
             self.assertNotIn("| SCN | 标题 | 业务结果 | Given | When | Then | 交付面 |", content)
 
     def test_req_draft_renderer_generates_human_readable_markdown_and_machine_block(self) -> None:
