@@ -414,6 +414,18 @@ def planned_implementation_plan_document() -> dict:
             "program": {"status": "PENDING", "command": None, "report": None, "findings": []},
             "semantic": {"status": "PENDING", "reviewed_assertions": [], "findings": []},
         },
+        "startup_checklist": {
+            "status": "READY",
+            "sections": [
+                {"id": "problem", "title": "要解决什么问题", "confirmation": "INHERITED", "facts": ["用户理解登录失败原因"], "questions": [], "references": ["REQ-001"]},
+                {"id": "scope", "title": "范围边界", "confirmation": "INHERITED", "facts": ["包含登录失败反馈，不包含注册"], "questions": [], "references": ["REQ-001"]},
+                {"id": "acceptance", "title": "验收标准", "confirmation": "INHERITED", "facts": ["已确认 SPEC 的 SCN 摘要"], "scenario_summaries": [{"id": "SCN-001", "title": "登录失败", "business_result": "用户理解登录失败原因", "given": ["用户已打开登录入口"], "when": "用户提交错误密码", "then": ["系统拒绝登录"], "verification_summary": "见正式 SPEC 和验收矩阵"}], "questions": [], "references": ["SPEC-001", "验收矩阵.md"]},
+                {"id": "constraints", "title": "约束和兼容性", "confirmation": "NOT_REQUIRED", "facts": ["沿用现有认证服务"], "questions": [], "references": ["AGENTS.md"]},
+                {"id": "decisions", "title": "关键工程决策", "confirmation": "AGENT_AUTONOMOUS", "facts": ["内部实现选择不改变外部行为"], "questions": [], "references": ["AGENTS.md"]},
+                {"id": "runtime_delivery", "title": "运行和交付条件", "confirmation": "NOT_REQUIRED", "facts": ["测试命令和启动条件已记录"], "questions": [], "references": ["README.md"]},
+                {"id": "work_delivery", "title": "工作拆分和结果交付", "confirmation": "NOT_REQUIRED", "facts": ["代码、测试和 commit 绑定要求已记录"], "questions": [], "references": ["实现计划.md"]},
+            ],
+        },
         "blockers": [],
         "delivery_surfaces": [{"id": "implementation-plan", "status": "PLANNED"}],
         "readiness": {
@@ -439,6 +451,7 @@ acceptance_matrix:
   status: CONFIRMED
   checks:
   - id: CHK-001
+    scenario_ids: [SCN-001]
     required: true
     blocking: true
     responsibility: 验证登录失败行为
@@ -1784,6 +1797,9 @@ class ContextLoopTest(unittest.TestCase):
             self.assertIn("旧完成复核状态必须重置为 PENDING", stale_review.stdout + stale_review.stderr)
 
     def test_implementation_plan_renderer_generates_readable_view_and_detects_drift(self) -> None:
+        schema = yaml.safe_load((KIT_ROOT / "dc-implementation-execution/contracts/implementation-plan.schema.yaml").read_text(encoding="utf-8"))
+        self.assertIn("startup_checklist", schema["properties"]["implementation_plan"]["required"])
+
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             source_file = root / "plan.yaml"
@@ -1797,19 +1813,23 @@ class ContextLoopTest(unittest.TestCase):
             raw = output_file.read_bytes()
             self.assertFalse(raw.startswith(b"\xef\xbb\xbf"))
             content = raw.decode("utf-8")
-            for heading in ("## 执行摘要", "## 关键发现与决策", "## 实现切片", "## 测试策略", "## 阻塞与就绪"):
+            for heading in ("## 开发启动确认清单", "## 执行摘要", "## 关键发现与决策", "## 实现切片", "## 测试策略", "## 阻塞与就绪"):
+                self.assertIn(heading, content)
+            for heading in ("### 要解决什么问题", "### 范围边界", "### 验收标准", "### 约束和兼容性", "### 关键工程决策", "### 运行和交付条件", "### 工作拆分和结果交付"):
                 self.assertIn(heading, content)
             self.assertIn("REQ-001", content)
             self.assertIn("SPEC-001", content)
             self.assertIn("- 就绪：", content)
-            self.assertIn("登录请求被拒绝，并返回可理解的失败原因。", content)
+            self.assertIn("系统拒绝登录", content)
+            startup_view = content.split("## 机器计划", 1)[0]
+            self.assertNotRegex(startup_view, r"\b(?:CHK|AST)-[A-Za-z0-9_-]+")
             self.assertIn("server/auth/login_handler.go", content)
             self.assertIn("server/auth/login_handler_test.go", content)
 
             consistent = subprocess.run([sys.executable, str(SCRIPT_DIR / "render_implementation_plan.py"), "--plan-file", str(output_file), "--matrix-file", str(matrix_file), "--check"], check=False, capture_output=True, text=True)
             self.assertEqual(consistent.returncode, 0, consistent.stderr)
             matrix_content = matrix_file.read_text(encoding="utf-8")
-            matrix_file.write_text(matrix_content.replace("返回可理解的失败原因", "返回明确的失败原因", 1), encoding="utf-8")
+            matrix_file.write_text(matrix_content.replace("scenario_ids: [SCN-001]", "scenario_ids: [SCN-002]", 1), encoding="utf-8")
             matrix_drift = subprocess.run([sys.executable, str(SCRIPT_DIR / "render_implementation_plan.py"), "--plan-file", str(output_file), "--matrix-file", str(matrix_file), "--check"], check=False, capture_output=True, text=True)
             self.assertNotEqual(matrix_drift.returncode, 0)
             self.assertIn("不一致", matrix_drift.stderr)

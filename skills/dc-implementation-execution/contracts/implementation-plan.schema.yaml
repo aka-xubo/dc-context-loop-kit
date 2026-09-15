@@ -9,7 +9,7 @@ properties:
   implementation_plan:
     type: object
     additionalProperties: true
-    required: [requirement_ref, spec_ref, status, context_review, test_strategy, blockers, slices]
+    required: [requirement_ref, spec_ref, status, context_review, test_strategy, startup_checklist, blockers, slices]
     properties:
       requirement_ref: {type: object, required: [requirement_id]}
       spec_ref: {type: string, pattern: '^SPEC-[0-9]{3}$'}
@@ -90,6 +90,41 @@ properties:
               status: {enum: [PENDING, FAILED, PASSED]}
               reviewed_assertions: {type: array, items: {type: string, pattern: '^AST-[A-Za-z0-9_-]+$'}}
               findings: {type: array}
+      startup_checklist:
+        type: object
+        additionalProperties: false
+        required: [status, sections]
+        properties:
+          status: {enum: [READY, NEEDS_CONFIRMATION, BLOCKED]}
+          sections:
+            type: array
+            minItems: 7
+            maxItems: 7
+            items:
+              type: object
+              additionalProperties: false
+              required: [id, title, confirmation, facts, questions, references]
+              properties:
+                id: {enum: [problem, scope, acceptance, constraints, decisions, runtime_delivery, work_delivery]}
+                title: {type: string, minLength: 1}
+                confirmation: {enum: [INHERITED, CONFIRM_REQUIRED, AGENT_AUTONOMOUS, NOT_REQUIRED, BLOCKED]}
+                facts: {type: array, items: {type: string, minLength: 1}}
+                questions: {type: array, items: {type: string, minLength: 1}}
+                references: {type: array, items: {type: string, minLength: 1}}
+                scenario_summaries:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [id, title, business_result, given, when, then, verification_summary]
+                    properties:
+                      id: {type: string, pattern: '^SCN-[A-Za-z0-9_-]+$'}
+                      title: {type: string, minLength: 1}
+                      business_result: {type: string, minLength: 1}
+                      given: {type: array, items: {type: string, minLength: 1}}
+                      when: {type: string, minLength: 1}
+                      then: {type: array, items: {type: string, minLength: 1}}
+                      verification_summary: {type: string, minLength: 1}
       blockers: {type: array}
       slices:
         type: array

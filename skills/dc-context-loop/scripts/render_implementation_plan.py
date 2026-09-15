@@ -19,6 +19,25 @@ class RenderError(Exception):
     pass
 
 
+STARTUP_SECTION_ORDER = (
+    ("problem", "要解决什么问题"),
+    ("scope", "范围边界"),
+    ("acceptance", "验收标准"),
+    ("constraints", "约束和兼容性"),
+    ("decisions", "关键工程决策"),
+    ("runtime_delivery", "运行和交付条件"),
+    ("work_delivery", "工作拆分和结果交付"),
+)
+
+CONFIRMATION_LABELS = {
+    "INHERITED": "已确认并沿用，无需重复确认",
+    "CONFIRM_REQUIRED": "需要负责人确认",
+    "AGENT_AUTONOMOUS": "Agent 可自主决定",
+    "NOT_REQUIRED": "无需人工确认",
+    "BLOCKED": "阻塞，确认前不得开工",
+}
+
+
 def as_dict(value: Any) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
@@ -52,6 +71,78 @@ def status_text(value: Any) -> str:
     return f"`{cell(value)}`"
 
 
+def render_startup_checklist(plan: dict[str, Any]) -> list[str]:
+    checklist = as_dict(plan.get("startup_checklist"))
+    if checklist.get("status") not in {"READY", "NEEDS_CONFIRMATION", "BLOCKED"}:
+        raise RenderError("实现计划缺少有效的 startup_checklist.status")
+    sections = {
+        str(as_dict(item).get("id")): as_dict(item)
+        for item in as_list(checklist.get("sections"))
+    }
+    expected = {section_id for section_id, _ in STARTUP_SECTION_ORDER}
+    if set(sections) != expected:
+        missing = sorted(expected - set(sections))
+        extra = sorted(set(sections) - expected)
+        detail = []
+        if missing:
+            detail.append(f"缺少 {', '.join(missing)}")
+        if extra:
+            detail.append(f"多出 {', '.join(extra)}")
+        raise RenderError(f"startup_checklist 必须固定包含七个方面（{'；'.join(detail)}）")
+
+    lines = [
+        "# 实现计划",
+        "",
+        "## 开发启动确认清单",
+        "",
+        f"- 清单状态：{status_text(checklist.get('status'))}",
+        "- 展示规则：已确认的 REQ 和 SPEC 内容只作上下文展示；新增且会改变结果的高影响事项才需要人工确认。",
+        "- SPEC 展示边界：以下验收标准只展示 SCN 摘要；完整 CHK/AST 保留在正式 SPEC、验收矩阵和机器计划中。",
+        "",
+    ]
+    for section_id, title in STARTUP_SECTION_ORDER:
+        section = sections[section_id]
+        section_title = str(section.get("title") or title)
+        if section_title != title:
+            raise RenderError(f"startup_checklist.{section_id}.title 必须为“{title}”")
+        confirmation = section.get("confirmation")
+        if confirmation not in CONFIRMATION_LABELS:
+            raise RenderError(f"startup_checklist.{section_id}.confirmation 无效")
+        lines.extend([
+            f"### {title}",
+            "",
+            f"- 确认：{CONFIRMATION_LABELS[confirmation]}",
+            "- 当前内容：",
+        ])
+        facts = as_list(section.get("facts"))
+        lines.extend([f"  - {cell(item)}" for item in facts] or ["  - 未提供，必须明确标记缺失或阻塞"])
+        if section_id == "acceptance":
+            scenarios = as_list(section.get("scenario_summaries"))
+            if not scenarios:
+                raise RenderError("startup_checklist.acceptance 必须提供 SCN 摘要")
+            lines.append("- SCN 摘要：")
+            for scenario in scenarios:
+                item = as_dict(scenario)
+                scenario_id = cell(item.get("id"))
+                lines.append(f"  - `{scenario_id}` {cell(item.get('title'))}：{cell(item.get('business_result'))}")
+                lines.append(f"    - 前置条件：{cell('; '.join(map(str, as_list(item.get('given')))) or '无')}")
+                lines.append(f"    - 执行操作：{cell(item.get('when'))}")
+                lines.append(f"    - 可观察结果：{cell('; '.join(map(str, as_list(item.get('then')))) or '无')}")
+                verification_summary = str(item.get("verification_summary") or "见正式 SPEC 和验收矩阵")
+                if re.search(r"(?:CHK|AST)-[A-Za-z0-9_-]+", verification_summary):
+                    raise RenderError("SCN 摘要的验证/证据摘要不得展开 CHK/AST 编号")
+                lines.append(f"    - 验证/证据摘要：{cell(verification_summary)}")
+        questions = as_list(section.get("questions"))
+        if questions:
+            lines.append("- 待人工确认或阻塞：")
+            lines.extend([f"  - {cell(item)}" for item in questions])
+        references = as_list(section.get("references"))
+        if references:
+            lines.append(f"- 来源：{cell(', '.join(map(str, references)))}")
+        lines.append("")
+    return lines
+
+
 def render(plan_document: dict[str, Any], matrix_document: dict[str, Any]) -> str:
     if plan_document.get("document_type") != "implementation_plan":
         raise RenderError("实现计划 document_type 必须为 implementation_plan")
@@ -70,8 +161,11 @@ def render(plan_document: dict[str, Any], matrix_document: dict[str, Any]) -> st
         raise RenderError("只有 CONFIRMED 验收矩阵可以生成实现计划视图")
 
     assertions: dict[str, dict[str, Any]] = {}
+    check_scenarios: dict[str, set[str]] = {}
     for check in as_list(matrix.get("checks")):
         check_item = as_dict(check)
+        check_id = str(check_item.get("id"))
+        check_scenarios[check_id] = {str(ref) for ref in as_list(check_item.get("scenario_ids"))}
         for assertion in as_list(check_item.get("assertions")):
             item = as_dict(assertion)
             if item.get("id"):
@@ -99,9 +193,7 @@ def render(plan_document: dict[str, Any], matrix_document: dict[str, Any]) -> st
     ]
     objectives = [cell(item.get("objective")).rstrip("。； ") for item in slices]
     objective = "；".join(objectives) + ("。" if objectives else "")
-    lines = [
-        "# 实现计划",
-        "",
+    lines = render_startup_checklist(plan) + [
         "## 执行摘要",
         "",
         f"- 状态：{status_text(plan.get('status'))}",
@@ -147,16 +239,11 @@ def render(plan_document: dict[str, Any], matrix_document: dict[str, Any]) -> st
             f"- 类型：{status_text(item.get('kind'))}",
             f"- 目标：{cell(item.get('objective'))}",
             f"- 前置切片：{cell(', '.join(map(str, as_list(item.get('depends_on')))) or '无')}",
-            f"- 检查责任：{cell(', '.join(map(str, as_list(item.get('check_refs')))) or '无')}",
-            "- 行为覆盖：",
+            "- 验收定义：沿用当前已确认 SPEC 和验收矩阵（详细 CHK/AST 保留在机器计划）",
+            "- 覆盖场景：",
         ])
-        assertion_refs = list(map(str, as_list(item.get("assertion_refs"))))
-        if assertion_refs:
-            for ref in assertion_refs:
-                description = assertions[ref].get("description")
-                lines.append(f"  - `{cell(ref)}`：{cell(description)}")
-        else:
-            lines.append("  - 无")
+        scenario_refs = sorted({scenario_id for check_ref in as_list(item.get("check_refs")) for scenario_id in check_scenarios.get(str(check_ref), set())})
+        lines.extend([f"  - `{cell(ref)}`" for ref in scenario_refs] or ["  - 未声明；详见机器计划和正式验收定义"])
         production_refs = as_list(item.get("production_refs"))
         test_refs = as_list(item.get("test_refs"))
         lines.extend([
