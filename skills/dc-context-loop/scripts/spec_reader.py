@@ -3,7 +3,9 @@
 
 from __future__ import annotations
 
+from hashlib import sha256
 from html import escape
+import json
 from typing import Any
 
 
@@ -15,9 +17,18 @@ def _plain(value: Any) -> str:
     return escape(str(value), quote=False)
 
 
-def _status(event: dict[str, Any]) -> tuple[str, str]:
-    draft = "DRAFT" in str(event.get("event_id", ""))
-    return ("DRAFT", "待确认草稿") if draft else ("CONFIRMED", "已确认规格")
+def _status(status: str) -> tuple[str, str]:
+    if status == "DRAFT":
+        return "DRAFT", "待确认草稿"
+    if status == "CONFIRMED":
+        return "CONFIRMED", "已确认规格"
+    raise ValueError("SPEC HTML 状态必须为 DRAFT 或 CONFIRMED")
+
+
+def content_digest(specification: dict[str, Any]) -> str:
+    """Hash only the effective SPEC content, excluding publication metadata."""
+    payload = json.dumps(specification, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return f"sha256:{sha256(payload.encode('utf-8')).hexdigest()}"
 
 
 def _change_summary(event: dict[str, Any]) -> str:
@@ -107,9 +118,10 @@ def as_dict(value: Any) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
-def render(event: dict[str, Any], specification: dict[str, Any]) -> str:
+def render(event: dict[str, Any], specification: dict[str, Any], status: str = "CONFIRMED") -> str:
     """Return a self-contained HTML reader for the effective complete SPEC."""
-    status_code, status_label = _status(event)
+    status_code, status_label = _status(status)
+    digest = content_digest(specification)
     scenarios = list(specification.get("scenarios", []))
     checks = list(specification.get("checks", []))
     assertions = list(specification.get("assertions", []))
@@ -195,6 +207,7 @@ def render(event: dict[str, Any], specification: dict[str, Any]) -> str:
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="spec-content-digest" content="{_text(digest)}">
   <title>{_text(reader_title)}</title>
   <style>
     :root {{ --ink:#263746; --muted:#718091; --line:#dce3ea; --blue:#1769aa; --blue-soft:#eaf3fc; --soft:#f3f6f9; --red:#a5403a; --red-soft:#fbeceb; --amber:#8a5b16; --amber-soft:#fff5dc; }}
@@ -218,7 +231,7 @@ def render(event: dict[str, Any], specification: dict[str, Any]) -> str:
       <section class="summary">
         <h1>{_text(reader_title)}</h1>
         <p>按场景集中展示业务结果、前置条件、执行操作、预期结果和验证安排，读者无需在 SCN、CHK、AST 之间来回查找。</p>
-        <div class="summary-meta"><span>关联需求 <b>{_text(requirement_ref)}</b></span><span>规格状态 <b>{status_code}</b></span><span>本次调整 <b>{_change_summary(event)}</b></span></div>
+        <div class="summary-meta"><span>关联需求 <b>{_text(requirement_ref)}</b></span><span>规格状态 <b>{status_code}</b></span><span>内容摘要 <b>{_text(digest)}</b></span><span>本次调整 <b>{_change_summary(event)}</b></span></div>
         <ul><li><strong>覆盖范围</strong><ul><li>{len(scenarios)} 个场景（SCN）</li><li>{len(checks)} 个检查项（CHK）<ul><li>{blocking_count} 项失败阻断</li><li>{nonblocking_count} 项必需但不阻断</li></ul></li><li>{len(assertions)} 条验收断言（AST）</li></ul></li></ul>
         {questions_block}
       </section>

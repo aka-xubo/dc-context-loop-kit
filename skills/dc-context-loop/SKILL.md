@@ -279,7 +279,7 @@ IMPLEMENTATION 事件发布时额外提供 `--spec-file <current-effective-spec-
 
 SPEC 事件还会生成一个自包含的 `SPEC-*-阅读器.html`。该阅读器是本地草稿和 Issue 阅读结果的共同呈现层：按 SCN 导航，每个场景使用“场景说明 / 如何验收”二级 Tab，Then 与 CHK 列表分别限高滚动，AST 下直接展开其 `outcome_refs` 对应的 Then 文本。不要为草稿另维护 Markdown 版 SPEC 视图，也不要把 HTML 中的展示字段写回机器 YAML；HTML 只由当前完整有效 SPEC 数据生成。
 
-本地预览使用 `dc-context-loop/scripts/render_spec_draft.py`，输出文件应使用 `.html` 后缀；正式 SPEC 发布时，评论保留简短 Markdown 事件摘要，同时把同一份 `SPEC-*-阅读器.html` 与机器 YAML 一起作为附件上传。草稿与正式阅读器除草稿/确认状态外，必须来自同一个共享渲染函数，不能出现结构或引用展开规则漂移。
+本地预览使用 `dc-context-loop/scripts/render_spec_draft.py`，输出文件应使用 `.html` 后缀；正式 SPEC 发布时，`comment_file` 直接使用生成的 HTML reader，`reader_file` 与评论正文保持字节一致，YAML 继续作为独立附件上传，不再生成 Markdown SPEC 评论。草稿 HTML 明确显示 `DRAFT`，正式评论 HTML 明确显示 `CONFIRMED`；两者必须来自同一个共享渲染函数，并携带只基于有效 SPEC 内容计算的 `spec-content-digest`，除状态文案外摘要必须一致，不能出现结构或引用展开规则漂移。
 
 IMPLEMENTATION 事件准备前还必须在目标实现计划和事件上运行 `dc-context-loop/scripts/review_implementation.py --execute-development-checks`。该程序实际重跑 `development_checks`，执行自测前覆盖预检的结果核对、自测后结构/Git/变更面硬检查，并输出可定位报告；随后由 Agent 完成逐 AST 语义复核并写入 `completion_review`。没有程序复核报告或语义复核未覆盖全部行为 AST 时，不得调用 `prepare_event.py` 发布 READY 事件。
 
@@ -327,9 +327,8 @@ REQ 评论展示本次完整快照；SPEC 评论展示本次完整快照或增�
 
 ```bash
 multica issue comment add <issue-ref> \
-  --content-file <comment-file> \
-  --attachment <SPEC-*-阅读器.html> \
-  --attachment <file-1> \
+  --content-file <SPEC-*-评论.html> \
+  --attachment <SPEC-*-事件.yaml> \
   --output json
 ```
 

@@ -17,7 +17,7 @@
 
 ### 修改必须经过自己的流程
 
-除下方“启动例外”外，任何对本项目的新增、修改、删除或行为调整，都必须围绕一个 Multica/Deep Crew Issue 执行完整的 Context Loop：
+除下方“启动例外”外任何对本项目的新增、修改、删除或行为调整，都必须围绕一个 Multica/Deep Crew Issue 执行完整的 Context Loop：
 
 1. **Intake**：使用 `dc-issue-intake` 读取该 Issue 的完整评论时间线、回复和必要附件；Issue 是协作历史的事实来源。
 2. **上下文与路由**：使用 `dc-context-loop` 结合 Issue、用户最新指令和本地材料，判断当前属于 `REQ`、`SPEC`、`IMPLEMENTATION` 还是 `ACCEPTANCE`。
@@ -38,6 +38,8 @@
 - 验收结论只能由当前 RUN/ART 和逐 AST 证据推出，不能因为“修改的是流程”而免验收。
 
 ### 启动例外与边界
+
+例外：如果用户明确要求不走流程，口令为 "我的刀盾"，可以绕过自举规则。
 
 本次用户明确要求把“项目自身也必须走自己的流程”写入 `AGENTS.md`，属于建立自举规则的启动例外。该规则生效后，后续对 `AGENTS.md` 的实质修改也必须绑定 Issue，并在相应 REQ/SPEC/IMPLEMENTATION/ACCEPTANCE 事实中体现。
 

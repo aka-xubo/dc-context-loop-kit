@@ -31,7 +31,7 @@ docs/交付证明/<REQ-ID>/验收场景.md
 - 无法从来源推出的规则进入 `open_questions`。
 - 首次建立规格时生成完整场景集合；后续调整默认相对最新已确认 SPEC 生成增量，只记录新增、修改、删除对象。只有需要重建基线或增量无法可靠表达时才生成新的完整快照；Issue 评论时间线保存每次发布。
 
-场景和矩阵必须作为同一份 SPEC 一起生成。首次建立或重建基线时是完整 SPEC；后续调整时是包含 `base_spec_ref` 和 `changes` 的增量 SPEC。SPEC 事件 YAML 必须先通过事件 Schema 校验，再由 `dc-context-loop/scripts/render_spec_draft.py` 渲染出一份完整、可点击的 SPEC 草案 Markdown；草案、标准场景文件、标准矩阵文件和待发布事件必须来自同一份 SPEC 数据，禁止手工拼接第二份内容。用户明确确认 SPEC 后，同时将场景文件和矩阵文件置为 `CONFIRMED`；确认事实由 Issue 中的 SPEC 事件保存，本地文件不要求复制确认人或确认时间。不得先单独确认场景再单独确认矩阵，也不得自行确认。
+场景和矩阵必须作为同一份 SPEC 一起生成。首次建立或重建基线时是完整 SPEC；后续调整时是包含 `base_spec_ref` 和 `changes` 的增量 SPEC。SPEC 事件 YAML 必须先通过事件 Schema 校验，再由 `dc-context-loop/scripts/render_spec_draft.py` 渲染出一份完整、可点击的 SPEC 草案 HTML；草案、标准场景文件、标准矩阵文件和待发布事件必须来自同一份 SPEC 数据，禁止手工拼接第二份内容。用户明确确认 SPEC 后，同时将场景文件和矩阵文件置为 `CONFIRMED`；确认事实由 Issue 中的 SPEC 事件保存，本地文件不要求复制确认人或确认时间。不得先单独确认场景再单独确认矩阵，也不得自行确认。
 
 ## 矩阵内容
 

@@ -1272,10 +1272,14 @@ def _render_spec_legacy(event: dict[str, Any], effective_specification: dict[str
 
 
 def render_spec(event: dict[str, Any], effective_specification: dict[str, Any] | None = None) -> str:
-    """Render a conclusion-first, scenario-oriented SPEC comment."""
+    """Render the formal SPEC comment with the shared HTML reader."""
     specification = event["specification"]
     semantic = effective_specification or specification
     require("changes" not in semantic, "增量 SPEC 渲染必须提供完整有效快照")
+    return spec_reader.render(event, semantic, status="CONFIRMED")
+
+    # Legacy Markdown renderer retained below only as historical reference; the
+    # executable SPEC comment path now always uses the shared HTML reader.
     scenarios = semantic["scenarios"]
     checks = semantic["checks"]
     assertions = semantic["assertions"]
@@ -1553,7 +1557,8 @@ def main() -> int:
         else:
             require(args.spec_file is None, "--spec-file 只用于 IMPLEMENTATION 事件")
         ensure_output_not_legacy_drafts(args.output_dir)
-        output = args.output_dir / f"{info['event_id']}.md"
+        output_suffix = ".html" if info["node"] == "SPEC" else ".md"
+        output = args.output_dir / f"{info['event_id']}{output_suffix}"
         attachment = args.output_dir / event_attachment_filename(event)
         reader_output = args.output_dir / reader_attachment_filename(event) if info["node"] == "SPEC" else None
         machine = yaml.safe_dump({"document_type": "deep_crew_delivery_event", "event": event}, allow_unicode=True, sort_keys=False)
@@ -1562,8 +1567,10 @@ def main() -> int:
         attachment.write_text(machine, encoding="utf-8")
         output.write_text(rendered, encoding="utf-8")
         if reader_output is not None:
-            effective_for_reader = effective_specification or event["specification"]
-            reader_output.write_text(spec_reader.render(event, effective_for_reader), encoding="utf-8")
+            # Keep the local reader byte-identical to the HTML sent in the
+            # Issue comment. Only the state differs between draft and formal
+            # rendering, and formal publication is always CONFIRMED.
+            reader_output.write_text(rendered, encoding="utf-8")
         result = {"issue": args.issue, "event_id": info["event_id"], "duplicate": duplicate, "comment_file": str(output.resolve()), "attachment_file": str(attachment.resolve())}
         if reader_output is not None:
             result["reader_file"] = str(reader_output.resolve())

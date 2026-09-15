@@ -5,6 +5,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -1343,34 +1344,26 @@ class ContextLoopTest(unittest.TestCase):
                 text=True,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
-            content = (output_dir / "EVT-SPEC-RENDER.md").read_text(encoding="utf-8")
+            prepared = json.loads(result.stdout)
+            self.assertTrue(prepared["comment_file"].endswith(".html"))
+            self.assertTrue(prepared["attachment_file"].endswith(".yaml"))
+            content = (output_dir / "EVT-SPEC-RENDER.html").read_text(encoding="utf-8")
             for subject_id in ("SCN-001", "CHK-001", "AST-001"):
                 self.assertIn(subject_id, content)
-            self.assertIn("当前验收规格", content)
-            self.assertIn("SPEC-001 当前验收规格", content)
-            self.assertNotIn("DEEP_CREW_EVENT_START", content)
-            self.assertIn("YAML 附件：`SPEC-001-事件.yaml`", content)
+            self.assertIn("<!doctype html>", content)
+            self.assertIn("SPEC-001 · 当前验收规格", content)
+            self.assertIn("规格状态 <b>CONFIRMED</b>", content)
+            self.assertIn('meta name="spec-content-digest" content="sha256:', content)
             reader = (output_dir / "SPEC-001-阅读器.html").read_text(encoding="utf-8")
-            self.assertIn("<!doctype html>", reader)
+            self.assertEqual(content, reader)
+            self.assertEqual(Path(prepared["comment_file"]).read_text(encoding="utf-8"), reader)
             self.assertIn("场景说明", reader)
             self.assertIn("如何验收", reader)
             self.assertIn("对应预期结果（THEN-001）", reader)
             self.assertIn("系统拒绝登录", reader)
-            self.assertIn("## 评审摘要", content)
-            self.assertIn("需求目标：让负责人无需手工查找编号或跨章节比对", content)
-            self.assertIn("规格状态：`CONFIRMED`", content)
-            self.assertIn("覆盖规模：1 个场景、1 项检查、1 条断言", content)
-            self.assertIn("| 编号 | 场景 | 简短目标 |", content)
-            self.assertEqual(content.count("用户理解登录失败原因"), 1)
-            self.assertIn("## 按场景验收", content)
-            self.assertIn("**执行操作**：用户提交错误密码", content)
-            self.assertIn("**验证安排**", content)
-            self.assertIn("**验收断言 `AST-001`**：登录请求被拒绝", content)
-            self.assertIn("`SCN-001.THEN-001`：系统拒绝登录", content)
-            self.assertNotIn("| SCN | 标题 | 业务结果 | Given | When | Then | 交付面 |", content)
-            self.assertNotIn("检查责任详情", content)
-            self.assertNotIn("原子断言详情", content)
-            self.assertNotIn("<br", content)
+            self.assertIn("用户理解登录失败原因", content)
+            self.assertIn("用户提交错误密码", content)
+            self.assertIn("系统拒绝登录", content)
 
     def test_spec_draft_renderer_matches_prepare_event_reader(self) -> None:
         draft_document = specification_event("EVT-SPEC-DRAFT-CONSISTENCY")
@@ -1395,8 +1388,13 @@ class ContextLoopTest(unittest.TestCase):
             self.assertEqual(draft_result.returncode, 0, draft_result.stderr)
             self.assertEqual(formal_result.returncode, 0, formal_result.stderr)
             draft = draft_output.read_text(encoding="utf-8")
-            draft = draft.replace("DRAFT", "CONFIRMED").replace("待确认草稿", "已确认规格").replace("待负责人确认", "已确认，依据当前事件")
             formal = (formal_dir / "SPEC-001-阅读器.html").read_text(encoding="utf-8")
+            self.assertIn("规格状态 <b>DRAFT</b>", draft)
+            self.assertIn("规格状态 <b>CONFIRMED</b>", formal)
+            draft_digest = re.search(r'<meta name="spec-content-digest" content="([^"]+)">', draft).group(1)
+            formal_digest = re.search(r'<meta name="spec-content-digest" content="([^"]+)">', formal).group(1)
+            self.assertEqual(draft_digest, formal_digest)
+            draft = draft.replace("DRAFT", "CONFIRMED").replace("待确认草稿", "已确认规格").replace("待负责人确认", "已确认，依据当前事件")
             self.assertEqual(draft, formal)
 
     def test_incremental_spec_validates_and_renders_changes(self) -> None:
@@ -1417,15 +1415,13 @@ class ContextLoopTest(unittest.TestCase):
                 text=True,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
-            content = (output_dir / "EVT-SPEC-DELTA.md").read_text(encoding="utf-8")
-            self.assertIn("基础 SPEC", content)
+            content = (output_dir / "EVT-SPEC-DELTA.html").read_text(encoding="utf-8")
+            self.assertIn("相对 SPEC-002：新增3项", content)
             self.assertIn("SPEC-002", content)
             self.assertIn("SCN-002", content)
-            self.assertIn("SPEC-002 验收规格增量", content)
-            self.assertIn("本次调整：相对 `SPEC-002`：新增3项", content)
-            self.assertIn("**验收断言 `AST-002`**", content)
+            self.assertIn("SPEC-002 · 增量验收规格", content)
+            self.assertIn("AST-002", content)
             self.assertNotIn("未解析", content)
-            self.assertNotIn("| SCN | 标题 | 业务结果 | Given | When | Then | 交付面 |", content)
 
     def test_spec_draft_renderer_merges_incremental_view(self) -> None:
         base = specification_event("EVT-SPEC-BASE")
@@ -2018,8 +2014,13 @@ class ContextLoopTest(unittest.TestCase):
                     command.extend(["--requirement-file", str(requirement_file)])
                 result = subprocess.run(command, check=False, capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                content = (output_dir / f"{event_id}.md").read_text(encoding="utf-8")
-                self.assertNotRegex(content, r"<\s*/?\s*[A-Za-z][^>]*>", event_id)
+                suffix = ".html" if document["event"]["node"] == "SPEC" else ".md"
+                content = (output_dir / f"{event_id}{suffix}").read_text(encoding="utf-8")
+                if document["event"]["node"] == "SPEC":
+                    self.assertIn("<!doctype html>", content, event_id)
+                    self.assertIn("spec-content-digest", content, event_id)
+                else:
+                    self.assertNotRegex(content, r"<\s*/?\s*[A-Za-z][^>]*>", event_id)
 
     def assert_satisfied_acceptance_rejected(self, document: dict, expected_error: str) -> None:
         with tempfile.TemporaryDirectory() as temporary:

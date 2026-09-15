@@ -28,7 +28,7 @@ event:
   # REQ/SPEC/IMPLEMENTATION/ACCEPTANCE 只能选择一个节点对象，见下文
 ```
 
-每条结构化 Issue 评论由脚本生成，正文包含人类摘要和以下附件引用；机器 YAML 不内嵌到评论正文：
+REQ、IMPLEMENTATION、ACCEPTANCE 评论由脚本生成 Markdown 人类摘要；SPEC 评论正文由共享阅读器生成自包含 HTML。除 SPEC 的 HTML 正文外，机器 YAML 不内嵌到评论正文，而是作为独立附件上传：
 
 ```text
 ## 机器事件附件
@@ -321,4 +321,4 @@ python3 <skill-dir>/scripts/prepare_event.py \
 
 `--requirement-file` 仅用于 REQ 事件，其他节点不得提供。`--spec-file` 仅用于 IMPLEMENTATION 事件，必须指向当前有效的完整 SPEC 快照；不接受未合并的增量事件。
 
-脚本会校验节点字段、生成同名 Markdown 评论和 YAML 附件，并报告是否已存在相同 `event_id`。发布时正文必须复用生成的 Markdown，YAML 作为同一操作工作区中的附件上传；API 返回 2xx 才算发布成功。不要通过发布后的 Issue 重读来确认结果，也不要把本地路径、测试名称或退出码当作验收证据。
+脚本会校验节点字段、生成评论正文和 YAML 附件，并报告是否已存在相同 `event_id`。REQ、IMPLEMENTATION、ACCEPTANCE 生成 Markdown；SPEC 生成 `.html` 正文，正文直接传给评论 API，YAML 作为同一操作工作区中的独立附件上传。SPEC 草稿显示 `DRAFT`，正式发布显示 `CONFIRMED`，两者的 `spec-content-digest` 必须一致。API 返回 2xx 才算发布成功。不要通过发布后的 Issue 重读来确认结果，也不要把本地路径、测试名称或退出码当作验收证据。
