@@ -1272,14 +1272,62 @@ def _render_spec_legacy(event: dict[str, Any], effective_specification: dict[str
 
 
 def render_spec(event: dict[str, Any], effective_specification: dict[str, Any] | None = None) -> str:
-    """Render the formal SPEC comment with the shared HTML reader."""
+    """Render a compact Markdown comment for a validated SPEC event."""
     specification = event["specification"]
     semantic = effective_specification or specification
     require("changes" not in semantic, "增量 SPEC 渲染必须提供完整有效快照")
-    return spec_reader.render(event, semantic, status="CONFIRMED")
+    counts = (
+        len(semantic["scenarios"]),
+        len(semantic["checks"]),
+        len(semantic["assertions"]),
+    )
+    if "changes" in specification:
+        changes = specification["changes"]
 
-    # Legacy Markdown renderer retained below only as historical reference; the
-    # executable SPEC comment path now always uses the shared HTML reader.
+        def change_line(label: str, key: str) -> str:
+            items = changes[key]
+            return (
+                f"- {label}：{len(items['scenarios'])} 个场景、"
+                f"{len(items['checks'])} 项检查、{len(items['assertions'])} 条断言"
+            )
+
+        title = "验收规格增量"
+        snapshot_summary = "\n".join((
+            f"- 基础 SPEC：`{specification['base_spec_ref']}`",
+            change_line("新增", "added"),
+            change_line("修改", "modified"),
+            change_line("删除", "removed"),
+            f"- 合并后规模：{counts[0]} 个场景、{counts[1]} 项检查、{counts[2]} 条断言",
+        ))
+    else:
+        title = "当前验收规格"
+        snapshot_summary = (
+            f"- 完整快照：{counts[0]} 个场景、"
+            f"{counts[1]} 项检查、{counts[2]} 条断言"
+        )
+    questions = list_text(specification["open_questions"])
+    return f"""[DP:SPEC] {event['subject_id']} {title}
+
+## 发布摘要
+
+- 关联需求：`{specification['requirement_ref']}`
+- 规格状态：`CONFIRMED`
+- 发布说明：{event['reason']}
+{snapshot_summary}
+
+## 附件
+
+- HTML 阅读器：`{reader_attachment_filename(event)}`，用于阅读合并后的完整验收规格。
+- YAML 事件：`{event_attachment_filename(event)}`，用于解析本次结构化交付事实。
+
+## 未决事项
+
+{questions}
+
+{render_machine_block(event)}"""
+
+    # The detailed renderer below is retained as a compatibility reference;
+    # formal comments return from the compact summary path above.
     scenarios = semantic["scenarios"]
     checks = semantic["checks"]
     assertions = semantic["assertions"]
@@ -1557,8 +1605,7 @@ def main() -> int:
         else:
             require(args.spec_file is None, "--spec-file 只用于 IMPLEMENTATION 事件")
         ensure_output_not_legacy_drafts(args.output_dir)
-        output_suffix = ".html" if info["node"] == "SPEC" else ".md"
-        output = args.output_dir / f"{info['event_id']}{output_suffix}"
+        output = args.output_dir / f"{info['event_id']}.md"
         attachment = args.output_dir / event_attachment_filename(event)
         reader_output = args.output_dir / reader_attachment_filename(event) if info["node"] == "SPEC" else None
         machine = yaml.safe_dump({"document_type": "deep_crew_delivery_event", "event": event}, allow_unicode=True, sort_keys=False)
@@ -1567,10 +1614,11 @@ def main() -> int:
         attachment.write_text(machine, encoding="utf-8")
         output.write_text(rendered, encoding="utf-8")
         if reader_output is not None:
-            # Keep the local reader byte-identical to the HTML sent in the
-            # Issue comment. Only the state differs between draft and formal
-            # rendering, and formal publication is always CONFIRMED.
-            reader_output.write_text(rendered, encoding="utf-8")
+            reader_specification = effective_specification or event["specification"]
+            reader_output.write_text(
+                spec_reader.render(event, reader_specification, status="CONFIRMED"),
+                encoding="utf-8",
+            )
         result = {"issue": args.issue, "event_id": info["event_id"], "duplicate": duplicate, "comment_file": str(output.resolve()), "attachment_file": str(attachment.resolve())}
         if reader_output is not None:
             result["reader_file"] = str(reader_output.resolve())

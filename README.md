@@ -251,8 +251,8 @@ REQ 始终发布当时的完整内容。SPEC 首次建立或需要重建基线�
 需要运行工具时：
 
 - `dc-context-loop/scripts/prepare_event.py`：校验并生成结构化事件评论和附件。
-- `dc-context-loop/scripts/render_spec_draft.py`：从 SPEC 事件生成与 Issue 相同的自包含 HTML 阅读器草稿。
-- `dc-context-loop/scripts/spec_reader.py`：SPEC 草稿与正式事件共用的交互式 HTML 阅读器渲染器。
+- `dc-context-loop/scripts/render_spec_draft.py`：从 SPEC 事件生成与正式 HTML 附件同源的自包含阅读器草稿。
+- `dc-context-loop/scripts/spec_reader.py`：SPEC 草稿与正式 HTML 附件共用的交互式阅读器渲染器。
 - `dc-context-loop/scripts/render_req_draft.py`：从统一 REQ 事件生成独立、人类可读的 Markdown 需求草案。
 - `dc-context-loop/scripts/render_implementation_plan.py`：从计划机器块和当前验收矩阵生成或检查一致的人类可读实现计划。
 - `dc-context-loop/scripts/review_implementation.py`：执行实现覆盖预检和 READY 前程序化复核。

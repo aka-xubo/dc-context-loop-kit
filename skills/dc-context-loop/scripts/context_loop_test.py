@@ -1342,8 +1342,7 @@ class ContextLoopTest(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("event 存在未定义字段: unknown_field", result.stderr)
 
-    def test_spec_renderer_renders_full_snapshot(self) -> None:
-        # The assertions below intentionally check both semantic readability and layout width.
+    def test_spec_preparation_separates_markdown_comment_reader_and_event(self) -> None:
         document = specification_event("EVT-SPEC-RENDER")
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -1358,25 +1357,28 @@ class ContextLoopTest(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             prepared = json.loads(result.stdout)
-            self.assertTrue(prepared["comment_file"].endswith(".html"))
+            self.assertTrue(prepared["comment_file"].endswith(".md"))
+            self.assertTrue(prepared["reader_file"].endswith(".html"))
             self.assertTrue(prepared["attachment_file"].endswith(".yaml"))
-            content = (output_dir / "EVT-SPEC-RENDER.html").read_text(encoding="utf-8")
-            for subject_id in ("SCN-001", "CHK-001", "AST-001"):
-                self.assertIn(subject_id, content)
-            self.assertIn("<!doctype html>", content)
-            self.assertIn("SPEC-001 · 当前验收规格", content)
-            self.assertIn("规格状态 <b>CONFIRMED</b>", content)
-            self.assertIn('meta name="spec-content-digest" content="sha256:', content)
+            content = (output_dir / "EVT-SPEC-RENDER.md").read_text(encoding="utf-8")
+            self.assertIn("[DP:SPEC] SPEC-001 当前验收规格", content)
+            self.assertIn("关联需求：`REQ-001`", content)
+            self.assertIn("规格状态：`CONFIRMED`", content)
+            self.assertIn("完整快照：1 个场景、1 项检查、1 条断言", content)
+            self.assertIn("HTML 阅读器：`SPEC-001-阅读器.html`", content)
+            self.assertIn("YAML 事件：`SPEC-001-事件.yaml`", content)
+            self.assertNotRegex(content, r"<\s*!?/?\s*(?:html|style|script)\b")
             reader = (output_dir / "SPEC-001-阅读器.html").read_text(encoding="utf-8")
-            self.assertEqual(content, reader)
-            self.assertEqual(Path(prepared["comment_file"]).read_text(encoding="utf-8"), reader)
+            self.assertIn("<!doctype html>", reader)
+            self.assertIn("SPEC-001 · 当前验收规格", reader)
+            self.assertIn("规格状态 <b>CONFIRMED</b>", reader)
+            self.assertIn('meta name="spec-content-digest" content="sha256:', reader)
             self.assertIn("场景说明", reader)
             self.assertIn("如何验收", reader)
             self.assertIn("对应预期结果（THEN-001）", reader)
             self.assertIn("系统拒绝登录", reader)
-            self.assertIn("用户理解登录失败原因", content)
-            self.assertIn("用户提交错误密码", content)
-            self.assertIn("系统拒绝登录", content)
+            machine = yaml.safe_load((output_dir / "SPEC-001-事件.yaml").read_text(encoding="utf-8"))
+            self.assertEqual(machine, document)
 
     def test_spec_draft_renderer_matches_prepare_event_reader(self) -> None:
         draft_document = specification_event("EVT-SPEC-DRAFT-CONSISTENCY")
@@ -1428,13 +1430,41 @@ class ContextLoopTest(unittest.TestCase):
                 text=True,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
-            content = (output_dir / "EVT-SPEC-DELTA.html").read_text(encoding="utf-8")
-            self.assertIn("相对 SPEC-002：新增3项", content)
-            self.assertIn("SPEC-002", content)
-            self.assertIn("SCN-002", content)
-            self.assertIn("SPEC-002 · 增量验收规格", content)
-            self.assertIn("AST-002", content)
-            self.assertNotIn("未解析", content)
+            prepared = json.loads(result.stdout)
+            content = (output_dir / "EVT-SPEC-DELTA.md").read_text(encoding="utf-8")
+            self.assertTrue(prepared["comment_file"].endswith(".md"))
+            self.assertIn("基础 SPEC：`SPEC-002`", content)
+            self.assertIn("新增：1 个场景、1 项检查、1 条断言", content)
+            self.assertIn("修改：0 个场景、0 项检查、0 条断言", content)
+            self.assertIn("删除：0 个场景、0 项检查、0 条断言", content)
+            self.assertNotRegex(content, r"<\s*!?/?\s*(?:html|style|script)\b")
+            reader = (output_dir / "SPEC-002-阅读器.html").read_text(encoding="utf-8")
+            self.assertIn("SPEC-002 · 增量验收规格", reader)
+            self.assertIn("SCN-001", reader)
+            self.assertIn("SCN-002", reader)
+            self.assertIn("AST-002", reader)
+            machine = yaml.safe_load((output_dir / "SPEC-002-事件.yaml").read_text(encoding="utf-8"))
+            self.assertIn("base_spec_ref", machine["event"]["specification"])
+            self.assertIn("changes", machine["event"]["specification"])
+
+    def test_incremental_spec_failure_does_not_leave_partial_outputs(self) -> None:
+        document = incremental_specification_event()
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            event_file = root / "event.yaml"
+            output_dir = root / "out"
+            event_file.write_text(yaml.safe_dump(document, allow_unicode=True, sort_keys=False), encoding="utf-8")
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT_DIR / "prepare_event.py"), "--event-file", str(event_file), "--issue", "HTW-1", "--output-dir", str(output_dir)],
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("必须提供 --base-spec-file", result.stderr)
+            self.assertFalse((output_dir / "EVT-SPEC-DELTA.md").exists())
+            self.assertFalse((output_dir / "SPEC-002-阅读器.html").exists())
+            self.assertFalse((output_dir / "SPEC-002-事件.yaml").exists())
 
     def test_spec_draft_renderer_merges_incremental_view(self) -> None:
         base = specification_event("EVT-SPEC-BASE")
@@ -1998,7 +2028,7 @@ class ContextLoopTest(unittest.TestCase):
             self.assertNotRegex(content, r"<\s*/?\s*[A-Za-z][^>]*>")
             self.assertIn("evidence_locator", content)
 
-    def test_all_event_comments_are_html_free(self) -> None:
+    def test_all_event_comments_are_markdown_and_html_free(self) -> None:
         cases = [
             (canonical_requirement_event("EVT-REQ-HTML-FREE"), None),
             (specification_event("EVT-SPEC-HTML-FREE"), None),
@@ -2034,13 +2064,24 @@ class ContextLoopTest(unittest.TestCase):
                     command.extend(["--requirement-file", str(requirement_file)])
                 result = subprocess.run(command, check=False, capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                suffix = ".html" if document["event"]["node"] == "SPEC" else ".md"
-                content = (output_dir / f"{event_id}{suffix}").read_text(encoding="utf-8")
+                content = (output_dir / f"{event_id}.md").read_text(encoding="utf-8")
+                self.assertNotRegex(content, r"<\s*/?\s*[A-Za-z][^>]*>", event_id)
                 if document["event"]["node"] == "SPEC":
-                    self.assertIn("<!doctype html>", content, event_id)
-                    self.assertIn("spec-content-digest", content, event_id)
-                else:
-                    self.assertNotRegex(content, r"<\s*/?\s*[A-Za-z][^>]*>", event_id)
+                    reader = (output_dir / "SPEC-001-阅读器.html").read_text(encoding="utf-8")
+                    self.assertIn("<!doctype html>", reader, event_id)
+                    self.assertIn("spec-content-digest", reader, event_id)
+
+    def test_spec_publish_instructions_use_markdown_and_two_attachments(self) -> None:
+        context_skill = (KIT_ROOT / "dc-context-loop/SKILL.md").read_text(encoding="utf-8")
+        workflow = (KIT_ROOT / "dc-context-loop/references/workflow-contract.md").read_text(encoding="utf-8")
+        event_contract = (KIT_ROOT / "dc-context-loop/references/event-contract.md").read_text(encoding="utf-8")
+        active_docs = "\n".join((context_skill, workflow, event_contract))
+        self.assertIn("--content-file <SPEC-*-\u8bc4论.md>", context_skill)
+        self.assertIn("--attachment <SPEC-*-\u9605读器.html>", context_skill)
+        self.assertIn("--attachment <SPEC-*-\u4e8b件.yaml>", context_skill)
+        self.assertNotIn("comment_file` 直接使用生成的 HTML reader", active_docs)
+        self.assertNotIn("正式发布时同一份 HTML 直接作为 Issue 评论正文", active_docs)
+        self.assertNotIn("SPEC 评论正文由共享阅读器生成自包含 HTML", active_docs)
 
     def assert_satisfied_acceptance_rejected(self, document: dict, expected_error: str) -> None:
         with tempfile.TemporaryDirectory() as temporary:

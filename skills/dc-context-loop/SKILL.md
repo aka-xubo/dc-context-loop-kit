@@ -230,7 +230,7 @@ REQ 每次都发布当时的完整内容。SPEC 首次建立或需要重建基�
 2. 若没有用户提供或确认的唯一 Issue 标识，先请求确认；确认前不得调用 Issue 读取 API。事件发布前校验不以发布动作自动触发 intake。
 3. 检查冲突、当前定义状态、实现状态和验收状态，根据当前影响选择一个最小可推进节点，不跨过必要门禁。
 4. 调用该节点的协调技能；节点不得自行 intake。每轮最多调用一个节点技能；实现尚未完成时不要求发布 IMPLEMENTATION 进度事件。
-5. 事件发布前，先在当前 Agent 上下文中完整展示人类摘要、事件标识和附件引用；实际上传正文必须复用已展示的同一内容，并将机器 YAML 作为同一操作工作区中的附件上传。
+5. 事件发布前，先在当前 Agent 上下文中完整展示人类摘要、事件标识和附件引用；实际上传正文必须复用已展示的同一内容，并将当前节点要求的文件作为同一操作工作区中的附件上传。SPEC 在同一次 comment add 中上传 HTML 阅读器和机器 YAML。
 6. 处理发布 API 结果：2xx 判定成功，非 2xx 判定失败，超时或无响应判定结果未知；无论哪种结果都不执行发布确认后的 Issue 重读。
 7. 处理本轮唯一节点动作；每轮最多发布一个结构化事件，事件发布动作返回成功、失败或结果未知后都结束本轮。若节点未发布事件但需要用户决策、人工门禁或外部环境，也结束本轮并明确暂停原因。下游节点在下一轮先按读取门禁判断复用或刷新上下文，再进行路由；本轮输出只报告事实、结果和下一轮入口。
 
@@ -275,11 +275,11 @@ IMPLEMENTATION 事件发布时额外提供 `--spec-file <current-effective-spec-
 
 本地交付证明不再维护 Issue 级索引文件。项目级 `需求清单.md` 由各 REQ 目录派生，并直接展示结构化 `issue_no`；Issue 评论时间线仍是交付事件事实源。SPEC/IMP 发布期间不刷新额外索引。
 
-脚本会生成一份人类可读评论和同名机器 YAML 附件，并返回 `duplicate`。REQ 使用完整快照；SPEC 使用完整快照或 `base_spec_ref + changes` 增量；IMPLEMENTATION/ACCEPTANCE 使用独立完成事实。脚本只校验和渲染，不读取历史、不合并增量、不自动路由。相同 `event_id` 已存在时跳过重复发布；不同的 `IMP-*` 或 `ACC-*` 应保留为新的时间线记录。
+脚本会生成一份人类可读的 Markdown 评论和同名机器 YAML 附件，并返回 `duplicate`；SPEC 额外生成独立 HTML 阅读器附件。REQ 使用完整快照；SPEC 使用完整快照或 `base_spec_ref + changes` 增量；IMPLEMENTATION/ACCEPTANCE 使用独立完成事实。脚本只校验和渲染，不读取历史、不合并增量、不自动路由。相同 `event_id` 已存在时跳过重复发布；不同的 `IMP-*` 或 `ACC-*` 应保留为新的时间线记录。
 
-SPEC 事件还会生成一个自包含的 `SPEC-*-阅读器.html`。该阅读器是本地草稿和 Issue 阅读结果的共同呈现层：按 SCN 导航，每个场景使用“场景说明 / 如何验收”二级 Tab，Then 与 CHK 列表分别限高滚动，AST 下直接展开其 `outcome_refs` 对应的 Then 文本。不要为草稿另维护 Markdown 版 SPEC 视图，也不要把 HTML 中的展示字段写回机器 YAML；HTML 只由当前完整有效 SPEC 数据生成。
+SPEC 事件还会生成一个自包含的 `SPEC-*-阅读器.html`。该阅读器是本地草稿和 Issue HTML 附件的共同呈现层：按 SCN 导航，每个场景使用“场景说明 / 如何验收”二级 Tab，Then 与 CHK 列表分别限高滚动，AST 下直接展开其 `outcome_refs` 对应的 Then 文本。不要为草稿另维护 Markdown 版 SPEC 视图，也不要把 HTML 中的展示字段写回机器 YAML；HTML 只由当前完整有效 SPEC 数据生成。
 
-本地预览使用 `dc-context-loop/scripts/render_spec_draft.py`，输出文件应使用 `.html` 后缀；正式 SPEC 发布时，`comment_file` 直接使用生成的 HTML reader，`reader_file` 与评论正文保持字节一致，YAML 继续作为独立附件上传，不再生成 Markdown SPEC 评论。草稿 HTML 明确显示 `DRAFT`，正式评论 HTML 明确显示 `CONFIRMED`；两者必须来自同一个共享渲染函数，并携带只基于有效 SPEC 内容计算的 `spec-content-digest`，除状态文案外摘要必须一致，不能出现结构或引用展开规则漂移。
+本地预览使用 `dc-context-loop/scripts/render_spec_draft.py`，输出文件应使用 `.html` 后缀；正式 SPEC 发布时，`comment_file` 是简短 Markdown 摘要，`reader_file` 是独立自包含 HTML 附件，`attachment_file` 是独立 YAML 事件附件。Markdown 摘要和 HTML 阅读器必须由同一份已校验的当前有效 SPEC 派生；评论正文不得包含完整 HTML、`style` 或 `script` 内容。草稿 HTML 明确显示 `DRAFT`，正式 HTML 附件明确显示 `CONFIRMED`；两者必须来自同一个共享渲染函数，并携带只基于有效 SPEC 内容计算的 `spec-content-digest`，除状态文案外摘要必须一致，不能出现结构或引用展开规则漂移。
 
 IMPLEMENTATION 事件准备前还必须在目标实现计划和事件上运行 `dc-context-loop/scripts/review_implementation.py --execute-development-checks`。该程序实际重跑 `development_checks`，执行自测前覆盖预检的结果核对、自测后结构/Git/变更面硬检查，并输出可定位报告；随后由 Agent 完成逐 AST 语义复核并写入 `completion_review`。没有程序复核报告或语义复核未覆盖全部行为 AST 时，不得调用 `prepare_event.py` 发布 READY 事件。
 
@@ -327,12 +327,13 @@ REQ 评论展示本次完整快照；SPEC 评论展示本次完整快照或增�
 
 ```bash
 multica issue comment add <issue-ref> \
-  --content-file <SPEC-*-评论.html> \
+  --content-file <SPEC-*-评论.md> \
+  --attachment <SPEC-*-阅读器.html> \
   --attachment <SPEC-*-事件.yaml> \
   --output json
 ```
 
-发布 API 返回 2xx 时判定成功；返回非 2xx 时判定失败；超时或无响应时判定结果未知。事件 YAML 必须作为当前操作工作区中的附件上传；发布成功后或操作进入任一终态，按操作工作区清理规则删除本地事件 YAML。发布失败或未知必须报告实际结果，不假装成功，且不得通过发布后的 Issue 重读来确认。上传前脱敏凭证、Token、Cookie 和个人敏感数据。
+发布 API 返回 2xx 时判定成功；返回非 2xx 时判定失败；超时或无响应时判定结果未知。SPEC 必须通过同一次 comment add 上传 HTML 阅读器和事件 YAML；其他节点按现有附件契约发布。发布成功后或操作进入任一终态，按操作工作区清理规则删除本地事件 YAML 和其他临时材料。发布失败或未知必须报告实际结果，不假装成功，且不得通过发布后的 Issue 重读来确认。上传前脱敏凭证、Token、Cookie 和个人敏感数据。
 
 禁止把本地路径、测试名称、退出码或“全部通过”当作证据；必须引用可审阅的结果或 ART。不能删除或覆盖历史评论。
 
