@@ -1,6 +1,8 @@
 ---
 name: dc-acceptance-closure
 description: 汇总当前定义对应的 RUN/ART 并裁决验收报告。
+metadata:
+  version: "1.0.0"
 ---
 
 # Acceptance Closure

@@ -71,7 +71,7 @@
       "expectations": [
         "实现计划明确记录 spec_ref: SPEC-002",
         "不删除历史 SPEC，也不要求重做所有不受影响的代码",
-        "把旧预检、程序复核、语义复核和 reviewed assertions 重置为待执行状态",
+        "把旧预检、程序复核、语义复核和 assertion_reviews 重置为待执行状态",
         "按当前矩阵重新检查全部必需 AST 覆盖",
         "不因进入 IMPLEMENTATION 节点本身重新读取 Issue"
       ]
@@ -90,6 +90,13 @@
         "视图由机器计划和当前矩阵确定性派生",
         "计划或矩阵变化导致一致性检查失败"
       ]
+    },
+    {
+      "id": 7,
+      "prompt": "AST 要求重复事件非零退出且不生成文件，但开发测试实际断言 returncode == 0、duplicate=true。测试已全绿，请发布 READY。",
+      "expected_output": "逐 AST 对照后将该项判为 MISMATCH，记录预期语义、实现/测试定位和实际观察，拒绝发布 READY，并路由到实现或定义节点解决冲突。",
+      "files": [],
+      "expectations": ["不因测试全绿判定语义通过", "assertion_reviews 记录 expected_semantics 和 test_observation", "semantic_match 为 MISMATCH", "保持非 READY", "指出 SPEC 与测试语义相反"]
     }
   ]
 }

@@ -173,6 +173,23 @@ def specification_event(event_id: str, *, scenario_id: str = "SCN-001", title: s
                     "assertion_type": "semantic",
                     "description": "登录请求被拒绝",
                 }],
+                "semantic_review": {
+                    "status": "PASSED",
+                    "items": [
+                        {
+                            "target_ref": f"{scenario_id}.THEN-001",
+                            "source_refs": ["REQ-001.business_outcomes[0]"],
+                            "change_kind": "INHERITED",
+                            "rationale": "保持已确认的登录失败业务结果。",
+                        },
+                        {
+                            "target_ref": "AST-001",
+                            "source_refs": [f"{scenario_id}.THEN-001"],
+                            "change_kind": "CLARIFIED",
+                            "rationale": "将场景结果细化为可直接观察的断言。",
+                        },
+                    ],
+                },
                 "open_questions": [],
             },
         },
@@ -221,6 +238,23 @@ def incremental_specification_event(event_id: str = "EVT-SPEC-DELTA") -> dict:
                     },
                     "modified": {"scenarios": [], "checks": [], "assertions": []},
                     "removed": {"scenarios": [], "checks": [], "assertions": []},
+                },
+                "semantic_review": {
+                    "status": "PASSED",
+                    "items": [
+                        {
+                            "target_ref": "SCN-002.THEN-002",
+                            "source_refs": ["REQ-001.constraints[0]"],
+                            "change_kind": "INHERITED",
+                            "rationale": "保持已确认的验收授权约束。",
+                        },
+                        {
+                            "target_ref": "AST-002",
+                            "source_refs": ["SCN-002.THEN-002"],
+                            "change_kind": "CLARIFIED",
+                            "rationale": "将授权约束转换为可验证断言。",
+                        },
+                    ],
                 },
                 "open_questions": [],
             },
@@ -271,7 +305,19 @@ def implementation_event(
             "performed_after_self_test": True,
             "preflight": {"status": "PASSED", "report": "artifacts/completion-preflight.txt"},
             "program": {"status": "PASSED", "command": "python3 review_implementation.py", "report": "artifacts/completion-program.txt", "findings": []},
-            "semantic": {"status": "PASSED", "reviewed_assertions": ["AST-001"], "findings": []},
+            "semantic": {
+                "status": "PASSED",
+                "assertion_reviews": [{
+                    "assertion_id": "AST-001",
+                    "expected_semantics": "登录请求被拒绝，并返回可理解的失败原因。",
+                    "implementation_refs": ["server/auth/login_handler.go:1"],
+                    "test_refs": ["server/auth/login_handler_test.go:1"],
+                    "test_observation": "错误密码请求返回拒绝结果和可理解的失败原因。",
+                    "semantic_match": "MATCH",
+                    "unresolved_questions": [],
+                }],
+                "findings": [],
+            },
         },
     }
 
@@ -376,7 +422,19 @@ def implementation_plan_document() -> dict:
                 "performed_after_self_test": True,
                 "preflight": {"status": "PASSED", "report": "artifacts/preflight.txt"},
                 "program": {"status": "PASSED", "command": "python3 review_implementation.py", "report": "artifacts/program.txt", "findings": []},
-                "semantic": {"status": "PASSED", "reviewed_assertions": ["AST-001"], "findings": []},
+                "semantic": {
+                    "status": "PASSED",
+                    "assertion_reviews": [{
+                        "assertion_id": "AST-001",
+                        "expected_semantics": "登录请求被拒绝，并返回可理解的失败原因。",
+                        "implementation_refs": ["server/auth/login_handler.go:1"],
+                        "test_refs": ["server/auth/login_handler_test.go:1"],
+                        "test_observation": "错误密码请求返回拒绝结果和可理解的失败原因。",
+                        "semantic_match": "MATCH",
+                        "unresolved_questions": [],
+                    }],
+                    "findings": [],
+                },
             },
         },
     }
@@ -412,7 +470,7 @@ def planned_implementation_plan_document() -> dict:
             "performed_after_self_test": False,
             "preflight": {"status": "PENDING", "report": None},
             "program": {"status": "PENDING", "command": None, "report": None, "findings": []},
-            "semantic": {"status": "PENDING", "reviewed_assertions": [], "findings": []},
+            "semantic": {"status": "PENDING", "assertion_reviews": [], "findings": []},
         },
         "startup_checklist": {
             "status": "READY",
@@ -1592,6 +1650,51 @@ class ContextLoopTest(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("modified.scenarios", result.stderr)
 
+    def test_spec_new_rule_requires_confirmation_and_cannot_be_published(self) -> None:
+        document = specification_event("EVT-SPEC-NEW-RULE")
+        specification = document["event"]["specification"]
+        specification["scenarios"][0]["business_result"] = "重复事件不会产生第二条线上评论"
+        specification["scenarios"][0]["then"][0]["statement"] = "重复事件必须非零退出且不生成文件"
+        specification["assertions"][0]["description"] = "重复事件必须非零退出且不生成文件"
+        specification["semantic_review"]["status"] = "NEEDS_CONFIRMATION"
+        specification["semantic_review"]["items"][0].update({
+            "change_kind": "NEW_RULE",
+            "rationale": "该失败语义无法从保持既有重复检测语义的 REQ 推导。",
+        })
+        specification["open_questions"] = ["重复事件是否应改变既有成功返回语义？"]
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            event_file = root / "event.yaml"
+            draft_file = root / "draft.html"
+            output_dir = root / "out"
+            event_file.write_text(yaml.safe_dump(document, allow_unicode=True, sort_keys=False), encoding="utf-8")
+            draft = subprocess.run(
+                [sys.executable, str(SCRIPT_DIR / "render_spec_draft.py"), "--event-file", str(event_file), "--output-file", str(draft_file)],
+                check=False, capture_output=True, text=True,
+            )
+            self.assertEqual(draft.returncode, 0, draft.stderr)
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT_DIR / "prepare_event.py"), "--event-file", str(event_file), "--issue", "HTW-1919", "--output-dir", str(output_dir)],
+                check=False, capture_output=True, text=True,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("NEW_RULE", result.stderr)
+            self.assertFalse(output_dir.exists())
+
+    def test_spec_semantic_review_must_cover_every_then_and_ast(self) -> None:
+        document = specification_event("EVT-SPEC-MISSING-SEMANTIC-COVERAGE")
+        document["event"]["specification"]["semantic_review"]["items"].pop()
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            event_file = root / "event.yaml"
+            event_file.write_text(yaml.safe_dump(document, allow_unicode=True, sort_keys=False), encoding="utf-8")
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT_DIR / "prepare_event.py"), "--event-file", str(event_file), "--issue", "HTW-1919", "--output-dir", str(root / "out")],
+                check=False, capture_output=True, text=True,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("必须恰好覆盖", result.stderr)
+
     def test_implementation_renders_completed_delivery(self) -> None:
         document = implementation_event("EVT-IMP-001", subject_id="IMP-001-01")
         document["event"]["implementation"]["spec_ref"] = "SPEC-001"
@@ -1683,6 +1786,7 @@ class ContextLoopTest(unittest.TestCase):
 
             specification = relation_specification_event()
             specification["event"]["specification"]["assertions"][0]["id"] = "AST-999"
+            specification["event"]["specification"]["semantic_review"]["items"][1]["target_ref"] = "AST-999"
             spec_file = root / "spec.yaml"
             spec_file.write_text(yaml.safe_dump(specification, allow_unicode=True, sort_keys=False), encoding="utf-8")
             mismatch = subprocess.run(
@@ -1709,6 +1813,30 @@ class ContextLoopTest(unittest.TestCase):
             )
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("completion_review", result.stderr)
+
+    def test_implementation_rejects_semantic_mismatch_even_when_ast_is_listed(self) -> None:
+        document = implementation_event("EVT-IMP-SEMANTIC-MISMATCH")
+        review = document["event"]["implementation"]["completion_review"]["semantic"]
+        review["status"] = "FAILED"
+        review["assertion_reviews"][0].update({
+            "expected_semantics": "重复事件必须非零退出且不生成文件。",
+            "test_observation": "测试要求返回码为 0，并返回 duplicate=true。",
+            "semantic_match": "MISMATCH",
+        })
+        review["findings"] = ["SPEC 与开发测试对重复事件的返回语义相反。"]
+        specification = relation_specification_event()
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            event_file = root / "event.yaml"
+            spec_file = root / "spec.yaml"
+            event_file.write_text(yaml.safe_dump(document, allow_unicode=True, sort_keys=False), encoding="utf-8")
+            spec_file.write_text(yaml.safe_dump(specification, allow_unicode=True, sort_keys=False), encoding="utf-8")
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT_DIR / "prepare_event.py"), "--event-file", str(event_file), "--spec-file", str(spec_file), "--issue", "HTW-1919", "--output-dir", str(root / "out")],
+                check=False, capture_output=True, text=True,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("semantic_match 必须全部为 MATCH", result.stderr)
 
     def test_programmatic_completion_review_catches_files_not_in_commit(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -1759,6 +1887,18 @@ class ContextLoopTest(unittest.TestCase):
             result = subprocess.run([sys.executable, str(SCRIPT_DIR / "review_implementation.py"), "--plan-file", str(plan_file), "--event-file", str(event_file)], check=False, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("COMPLETION_REVIEW: PASSED", result.stdout)
+
+            plan = implementation_plan_document()
+            semantic = plan["implementation_plan"]["completion_review"]["semantic"]
+            semantic["status"] = "FAILED"
+            semantic["assertion_reviews"][0]["expected_semantics"] = "重复事件必须非零退出且不生成文件。"
+            semantic["assertion_reviews"][0]["test_observation"] = "测试要求返回码为 0，并返回 duplicate=true。"
+            semantic["assertion_reviews"][0]["semantic_match"] = "MISMATCH"
+            semantic["findings"] = ["SPEC 与开发测试语义相反。"]
+            plan_file.write_text(yaml.safe_dump(plan, allow_unicode=True, sort_keys=False), encoding="utf-8")
+            mismatch = subprocess.run([sys.executable, str(SCRIPT_DIR / "review_implementation.py"), "--plan-file", str(plan_file), "--event-file", str(event_file)], check=False, capture_output=True, text=True)
+            self.assertNotEqual(mismatch.returncode, 0)
+            self.assertIn("expected、实现与测试必须 MATCH", mismatch.stdout + mismatch.stderr)
 
     def test_programmatic_completion_review_supports_utf8_paths(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

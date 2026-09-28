@@ -1,6 +1,8 @@
 ---
 name: dc-issue-intake
 description: Use this skill whenever an agent needs to resolve a Multica issue URL, issue UUID, or issue key into live issue context before analysis or execution. This skill handles input parsing, CLI/config checks, complete paginated issue/comment fetching, attachment discovery, and producing a concise issue context package. It is useful both inside d-flow and when the user asks to "只读取/分析这个 issue", "获取 issue 上下文", or "先看看这个 Multica 任务".
+metadata:
+  version: "1.0.0"
 ---
 
 # Multica Issue Intake

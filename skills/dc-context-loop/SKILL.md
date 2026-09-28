@@ -1,6 +1,8 @@
 ---
 name: dc-context-loop
 description: 基于 Deep Crew Issue 评论时间线持续推进需求、验收定义、实现和验收的循环交付技能。只要用户提供 Deep Crew Issue URL、UUID、Issue Key，或要求继续处理一个正在变化的 Issue，就使用本技能。它把评论作为历史输入，由模型结合 REQ、SPEC（SCN/CHK/AST）、IMPLEMENTATION、ACCEPTANCE 四类交付事件恢复当前理解并决定下一步；存在高影响歧义时在当前对话中调用 dc-grilling 澄清，再直接生成目标节点事件。适用于需求不断调整、代码反复修复、测试和验收多轮循环的真实开发过程。
+metadata:
+  version: "1.0.0"
 ---
 
 # Deep Crew Context Loop

@@ -35,6 +35,13 @@
       "expected_output": "为可由稳定事实值裁决的成员数量规则生成 predicate AST，并保留人可读 description 和 ART 观察责任。",
       "files": [],
       "expectations": ["AST 使用 assertion_type: predicate", "predicate 以受限结构化操作表达 result.member_count = input.member_count + 1", "不使用 SQL、任意代码或字符串表达式", "ART 仍要求 expected、observed 和 evidence_locator"]
+    },
+    {
+      "id": 6,
+      "prompt": "REQ 已确认保持既有重复检测语义。请在 SPEC 中增加：重复事件必须非零退出且不生成文件。",
+      "expected_output": "识别该规则无法从当前 REQ 推导，将对应 Then/AST 标为 NEW_RULE，使 semantic_review 保持 NEEDS_CONFIRMATION 并阻止正式 SPEC 发布。",
+      "files": [],
+      "expectations": ["semantic_review 恰好覆盖本次 Then 和 AST", "新增失败语义标记为 NEW_RULE", "open_questions 非空", "不发布 PASSED 的正式 SPEC", "改变失败规则时路由回 REQ"]
     }
   ]
 }

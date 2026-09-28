@@ -138,6 +138,7 @@ $defs:
         type: array
         minItems: 1
         items: {$ref: '#/$defs/assertion'}
+      semantic_review: {$ref: '#/$defs/spec_semantic_review'}
       open_questions: {type: array, items: {type: string, minLength: 1}}
   specification_delta:
     type: object
@@ -161,6 +162,7 @@ $defs:
               scenarios: {type: array, items: {type: string, pattern: '^SCN-[A-Za-z0-9_-]+$'}}
               checks: {type: array, items: {type: string, pattern: '^CHK-[A-Za-z0-9_-]+$'}}
               assertions: {type: array, items: {type: string, pattern: '^AST-[A-Za-z0-9_-]+$'}}
+      semantic_review: {$ref: '#/$defs/spec_semantic_review'}
       open_questions: {type: array, items: {type: string, minLength: 1}}
   specification_changeset:
     type: object
@@ -237,6 +239,23 @@ $defs:
       description: {type: string, minLength: 1}
       ontology_refs: {type: array, items: {type: string, minLength: 1}}
       predicate: {type: object, additionalProperties: true}
+  spec_semantic_review:
+    type: object
+    additionalProperties: false
+    required: [status, items]
+    properties:
+      status: {enum: [NEEDS_CONFIRMATION, PASSED]}
+      items:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [target_ref, source_refs, change_kind, rationale]
+          properties:
+            target_ref: {type: string, pattern: '^(SCN-[A-Za-z0-9_-]+\.THEN-[A-Za-z0-9_-]+|AST-[A-Za-z0-9_-]+)$'}
+            source_refs: {type: array, minItems: 1, items: {type: string, minLength: 1}}
+            change_kind: {enum: [INHERITED, CLARIFIED, NEW_RULE]}
+            rationale: {type: string, minLength: 1}
   impact:
     type: object
     additionalProperties: false
@@ -425,13 +444,37 @@ $defs:
           report: {type: string, minLength: 1}
           findings: {type: array, maxItems: 0}
       semantic:
-        type: object
-        additionalProperties: false
-        required: [status, reviewed_assertions, findings]
-        properties:
-          status: {const: PASSED}
-          reviewed_assertions:
-            type: array
-            minItems: 1
-            items: {type: string, pattern: '^AST-[A-Za-z0-9_-]+$'}
-          findings: {type: array, maxItems: 0}
+        oneOf:
+          - type: object
+            additionalProperties: false
+            required: [status, reviewed_assertions, findings]
+            properties:
+              status: {const: PASSED}
+              reviewed_assertions:
+                type: array
+                minItems: 1
+                items: {type: string, pattern: '^AST-[A-Za-z0-9_-]+$'}
+              findings: {type: array, maxItems: 0}
+          - {$ref: '#/$defs/implementation_semantic_review'}
+  implementation_semantic_review:
+    type: object
+    additionalProperties: false
+    required: [status, assertion_reviews, findings]
+    properties:
+      status: {const: PASSED}
+      assertion_reviews:
+        type: array
+        minItems: 1
+        items:
+          type: object
+          additionalProperties: false
+          required: [assertion_id, expected_semantics, implementation_refs, test_refs, test_observation, semantic_match, unresolved_questions]
+          properties:
+            assertion_id: {type: string, pattern: '^AST-[A-Za-z0-9_-]+$'}
+            expected_semantics: {type: string, minLength: 1}
+            implementation_refs: {type: array, minItems: 1, items: {type: string, minLength: 1}}
+            test_refs: {type: array, minItems: 1, items: {type: string, minLength: 1}}
+            test_observation: {type: string, minLength: 1}
+            semantic_match: {const: MATCH}
+            unresolved_questions: {type: array, maxItems: 0}
+      findings: {type: array, maxItems: 0}

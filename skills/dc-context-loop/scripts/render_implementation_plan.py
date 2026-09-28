@@ -184,6 +184,8 @@ def render(plan_document: dict[str, Any], matrix_document: dict[str, Any]) -> st
     completed_count = sum(item.get("status") == "COMPLETED" for item in slices)
     blockers = as_list(plan.get("blockers"))
     review = as_dict(plan.get("completion_review"))
+    semantic_review = as_dict(review.get("semantic"))
+    semantic_review_count = len(as_list(semantic_review.get("assertion_reviews")))
     surfaces = [as_dict(item) for item in as_list(plan.get("delivery_surfaces"))]
     ready_surfaces = sum(item.get("status") in {"COMPLETED", "NOT_REQUIRED"} for item in surfaces)
     readiness = as_dict(plan.get("readiness"))
@@ -204,6 +206,7 @@ def render(plan_document: dict[str, Any], matrix_document: dict[str, Any]) -> st
         f"- 阻塞：{'无' if not blockers else f'{len(blockers)} 项'}",
         f"- 就绪：{ready_surfaces}/{len(surfaces)} 个交付面完成；环境条件 {', '.join(map(str, readiness_states))}",
         f"- 完成复核：{status_text(review.get('status', 'PENDING'))}",
+        f"- 逐 AST 语义复核：{status_text(semantic_review.get('status', 'PENDING'))}；已记录 {semantic_review_count} 项",
         "",
         "## 关键发现与决策",
         "",

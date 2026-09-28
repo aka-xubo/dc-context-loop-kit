@@ -1,6 +1,8 @@
 ---
 name: dc-acceptance-design
 description: 为一个已确认 REQ 设计包含验收场景、验证责任和断言的完整 SPEC，并通过一次人工确认同时确认场景与矩阵。用户要求“生成验收场景”“设计怎么验收”“生成验收矩阵”“修改已确认验收设计”时使用。
+metadata:
+  version: "1.0.0"
 ---
 
 # Acceptance Design
@@ -30,6 +32,14 @@ docs/交付证明/<REQ-ID>/验收场景.md
 - Web/API/CLI/Skill 等声明的交付面必须有可观察场景。
 - 无法从来源推出的规则进入 `open_questions`。
 - 首次建立规格时生成完整场景集合；后续调整默认相对最新已确认 SPEC 生成增量，只记录新增、修改、删除对象。只有需要重建基线或增量无法可靠表达时才生成新的完整快照；Issue 评论时间线保存每次发布。
+
+每次生成或修改 SPEC 时必须填写顶层 `semantic_review`。完整 SPEC 的 `items` 必须恰好逐一覆盖全部 `SCN-*.THEN-*` 和 `AST-*`；增量 SPEC 只覆盖本次新增、修改的 Then 与 AST。每项记录 `target_ref`、非空 `source_refs`、`change_kind` 和 `rationale`：
+
+- `INHERITED`：直接继承已确认 REQ 或上一个 SPEC 的语义；
+- `CLARIFIED`：不改变业务承诺，只把来源细化成更可观察的结果或断言；
+- `NEW_RULE`：无法从已确认来源推出的新规则。
+
+出现 `NEW_RULE` 时，`semantic_review.status` 必须为 `NEEDS_CONFIRMATION`，并把冲突或缺口写入 `open_questions`。若新规则改变业务目标、范围或失败规则，返回 REQ；否则留在 SPEC 等待确认。包含 `NEW_RULE` 的事件只能渲染为草案，不得正式发布。正式 SPEC 的 `semantic_review.status` 必须为 `PASSED`，且不得包含 `NEW_RULE`。
 
 场景和矩阵必须作为同一份 SPEC 一起生成。首次建立或重建基线时是完整 SPEC；后续调整时是包含 `base_spec_ref` 和 `changes` 的增量 SPEC。SPEC 事件 YAML 必须先通过事件 Schema 校验，再由 `dc-context-loop/scripts/render_spec_draft.py` 渲染出一份完整、可点击的 SPEC 草案 HTML；草案、标准场景文件、标准矩阵文件和待发布事件必须来自同一份 SPEC 数据，禁止手工拼接第二份内容。用户明确确认 SPEC 后，同时将场景文件和矩阵文件置为 `CONFIRMED`；确认事实由 Issue 中的 SPEC 事件保存，本地文件不要求复制确认人或确认时间。不得先单独确认场景再单独确认矩阵，也不得自行确认。
 
@@ -99,7 +109,7 @@ CHK 可用 `evidence_requirements.required_artifact_types` 声明证明所需的
 
 用户明确确认当前 SPEC（完整快照或增量）后，同时为场景和矩阵写入 `CONFIRMED`；确认前必须给出可点击的草案文件链接，确认事件保存在 Issue，不要求本地文档填写确认人或确认时间。
 
-SPEC 草案交付门禁：草案必须包含完整 SCN、CHK、AST、引用关系、未决事项和机器事件附件引用；其内容由经过 Schema 校验的 SPEC 事件 YAML 通过 `render_spec_draft.py` 生成。确认前标准 `验收场景.md` 和 `验收矩阵.md` 保持 `DRAFT`，不得进入实现或正式验收；确认后再同步为 `CONFIRMED`。
+SPEC 草案交付门禁：草案必须包含完整 SCN、CHK、AST、引用关系、逐 Then/AST 的 `semantic_review`、未决事项和机器事件附件引用；其内容由经过 Schema 校验的 SPEC 事件 YAML 通过 `render_spec_draft.py` 生成。确认前标准 `验收场景.md` 和 `验收矩阵.md` 保持 `DRAFT`，不得进入实现或正式验收；确认后再同步为 `CONFIRMED`。
 
 ## 输出
 

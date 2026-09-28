@@ -13,7 +13,7 @@
 
 实现计划还必须保存完成前复核结果。复核发生在开发自测之后、固定 commit 和发布 `READY` 之前；自测前另有一次只检查计划覆盖的预检。程序复核负责确定性结构和 Git 事实，Agent 复核负责逐 AST 语义判断，两者均通过后才能发布 `IMP-*`。
 
-当前计划必须用 `spec_ref` 明确绑定一份当前有效且已确认的完整 SPEC。确认了新 SPEC 后，不创建计划历史链：直接把 `实现计划.md` 更新到新的 `spec_ref`，恢复 `PLANNED`，重新规划受影响切片，并把旧预检、程序复核、语义复核及 reviewed assertions 全部重置为 `PENDING` 或空值。已有代码能否复用由新切片判断，但新计划必须重新覆盖当前矩阵的全部必需 AST。
+当前计划必须用 `spec_ref` 明确绑定一份当前有效且已确认的完整 SPEC。确认了新 SPEC 后，不创建计划历史链：直接把 `实现计划.md` 更新到新的 `spec_ref`，恢复 `PLANNED`，重新规划受影响切片，并把旧预检、程序复核、语义复核及 `assertion_reviews` 全部重置为 `PENDING` 或空值。已有代码能否复用由新切片判断，但新计划必须重新覆盖当前矩阵的全部必需 AST。
 
 ## 上下文盘点
 
@@ -121,8 +121,8 @@ python3 <kit-dir>/dc-context-loop/scripts/review_implementation.py \
 - `performed_after_self_test: true`；
 - `preflight.status: PASSED`，表示自测前覆盖预检已通过；
 - `program.status: PASSED`、执行命令和报告定位；
-- `semantic.status: PASSED`、逐 AST reviewed 结果、实现/测试定位和语义疑点。
+- `semantic.status: PASSED`，以及恰好覆盖全部行为 AST 的 `assertion_reviews`。每项保存预期语义、实现定位、测试定位、实际测试观察、`MATCH | MISMATCH | UNCERTAIN` 结论和未决疑点。
 
-程序检查不能从文件存在推断业务行为；Agent 不能用测试名称、退出码或“全部通过”代替逐 AST 语义判断。失败时记录原因并保持计划非 READY。
+程序检查不能从文件存在推断业务行为；Agent 不能用测试名称、退出码或“全部通过”代替逐 AST 语义判断。只有全部结论为 `MATCH` 且未决疑点为空时才能 READY；`MISMATCH` 或 `UNCERTAIN` 必须记录原因并保持计划非 READY。
 
 实现计划保存在本地，编码、调试、开发测试和阻塞过程不写入 Issue。`READY` 和完整 commit 成立后，节点协调器发布一个新的 `IMP-*` 完成交付事实，再把控制权交回 `dc-context-loop`，由总协调器决定是否进入正式验收。

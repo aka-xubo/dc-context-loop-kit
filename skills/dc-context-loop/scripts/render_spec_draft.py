@@ -17,11 +17,12 @@ def merge(base: dict[str, Any], delta: dict[str, Any]) -> dict[str, Any]:
     return event_tool.merge_specification(base, delta)
 
 
-def load_spec(path: Path) -> tuple[dict[str, Any], dict[str, Any]]:
+def load_spec(path: Path, *, require_semantic_review: bool = True) -> tuple[dict[str, Any], dict[str, Any]]:
     event = event_tool.parse_document(path.resolve())
     event_tool.validate(event)
     if event["node"] != "SPEC":
         raise event_tool.EventError("SPEC 草案事件的 node 必须为 SPEC")
+    event_tool.validate_spec_semantic_review(event["specification"], required=require_semantic_review)
     return event, event["specification"]
 
 
@@ -49,7 +50,7 @@ def main() -> int:
         if "changes" in specification:
             if not args.base_spec_file:
                 raise event_tool.EventError("增量 SPEC 草案必须指定 --base-spec-file 才能生成合并视图")
-            base_event, base_spec = load_spec(args.base_spec_file)
+            base_event, base_spec = load_spec(args.base_spec_file, require_semantic_review=False)
             if "changes" in base_spec:
                 raise event_tool.EventError("--base-spec-file 必须是完整 SPEC 快照")
             if base_event["subject_id"] != specification["base_spec_ref"]:

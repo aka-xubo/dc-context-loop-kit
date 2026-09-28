@@ -1,6 +1,8 @@
 ---
 name: dc-grilling
 description: 在 Deep Crew 交付循环中，为 REQ、SPEC（SCN/CHK/AST）、IMPLEMENTATION 或 ACCEPTANCE 提供按需的对话澄清。由 dc-context-loop 提供当前 Issue 会话上下文，本技能查明环境事实，只追问当前动作所需的高影响决策，及时收束并把确认结果交给目标节点。
+metadata:
+  version: "1.0.0"
 ---
 
 # Deep Crew Grilling

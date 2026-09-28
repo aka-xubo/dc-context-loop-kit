@@ -394,12 +394,46 @@ def validate_requirement_ref(document: dict[str, Any], requirement_id: str, path
     validation.require(ref == {"requirement_id": requirement_id}, path, "requirement_ref 与所在 REQ 目录不一致")
 
 
+def validate_spec_semantic_review(
+    review_value: Any,
+    expected_targets: set[str],
+    open_questions: list[Any],
+    path: Path,
+    validation: Validation,
+) -> None:
+    review = as_dict(review_value)
+    if not review:
+        validation.warn(False, path, "历史文档缺少 semantic_review；下次修改 SPEC 时必须补齐")
+        return
+    validation.require(set(review) == {"status", "items"}, path, "semantic_review 必须且只能包含 status、items")
+    validation.require(review.get("status") in {"NEEDS_CONFIRMATION", "PASSED"}, path, "semantic_review.status 非法")
+    items = [as_dict(item) for item in as_list(review.get("items"))]
+    validation.require(bool(items), path, "semantic_review.items 必须是非空数组")
+    target_refs: list[str] = []
+    has_new_rule = False
+    for item in items:
+        target_ref = item.get("target_ref")
+        validation.require(set(item) == {"target_ref", "source_refs", "change_kind", "rationale"}, path, f"semantic_review {target_ref} 字段不完整")
+        validation.require(is_nonempty(target_ref), path, "semantic_review.target_ref 不能为空")
+        validation.require(bool(as_list(item.get("source_refs"))) and all(is_nonempty(ref) for ref in as_list(item.get("source_refs"))), path, f"semantic_review {target_ref} 的 source_refs 必须非空")
+        validation.require(item.get("change_kind") in {"INHERITED", "CLARIFIED", "NEW_RULE"}, path, f"semantic_review {target_ref} 的 change_kind 非法")
+        validation.require(is_nonempty(item.get("rationale")), path, f"semantic_review {target_ref} 的 rationale 不能为空")
+        has_new_rule = has_new_rule or item.get("change_kind") == "NEW_RULE"
+        target_refs.append(str(target_ref))
+    validation.require(len(target_refs) == len(set(target_refs)), path, "semantic_review.target_ref 不能重复")
+    validation.require(set(target_refs) == expected_targets, path, "semantic_review 必须恰好覆盖当前文档的全部目标")
+    if has_new_rule:
+        validation.require(review.get("status") == "NEEDS_CONFIRMATION", path, "包含 NEW_RULE 时 semantic_review.status 必须为 NEEDS_CONFIRMATION")
+        validation.require(bool(open_questions), path, "包含 NEW_RULE 时 open_questions 必须非空")
+
+
 def validate_scenarios(project: Project, requirement_id: str, document: dict[str, Any], path: Path) -> None:
     v = project.validation
     validate_requirement_ref(document, requirement_id, path, v)
     scope = as_dict(document.get("acceptance_scenarios"))
     confirmable_status(document, "acceptance_scenarios", path, v)
-    v.require(set(scope) == {"status", "scenarios", "open_questions", "confirmation"}, path, "acceptance_scenarios 包含缺失或未定义字段")
+    scenario_keys = {"status", "scenarios", "open_questions", "confirmation"}
+    v.require(frozenset(scope) in {frozenset(scenario_keys), frozenset(scenario_keys | {"semantic_review"})}, path, "acceptance_scenarios 包含缺失或未定义字段")
     v.require(isinstance(scope.get("open_questions"), list), path, "acceptance_scenarios.open_questions 必须是数组")
     scenarios = as_list(scope.get("scenarios"))
     v.require(bool(scenarios), path, "场景集合不能为空")
@@ -425,6 +459,14 @@ def validate_scenarios(project: Project, requirement_id: str, document: dict[str
         else:
             v.require(is_nonempty(item.get("action")), path, f"{item.get('id')}.action 不能为空")
             v.require(bool(as_list(item.get("expected_outcomes"))), path, f"{item.get('id')} 至少需要一个 expected_outcome")
+    semantic_targets = {
+        f"{as_dict(scenario).get('id')}.{as_dict(outcome).get('id')}"
+        for scenario in scenarios
+        for outcome in as_list(as_dict(scenario).get("then"))
+    }
+    validate_spec_semantic_review(scope.get("semantic_review"), semantic_targets, as_list(scope.get("open_questions")), path, v)
+    if scope.get("status") == "CONFIRMED" and as_dict(scope.get("semantic_review")):
+        v.require(as_dict(scope["semantic_review"]).get("status") == "PASSED", path, "CONFIRMED 验收场景的 semantic_review 必须为 PASSED")
 
 
 def validate_matrix(project: Project, requirement_id: str, document: dict[str, Any], path: Path) -> None:
@@ -500,6 +542,9 @@ def validate_matrix(project: Project, requirement_id: str, document: dict[str, A
         validate_external_verification(item.get("external_verification"), path, f"{item.get('id')}.external_verification", v)
     for outcome_ref in sorted(gherkin_outcomes - covered_outcomes):
         v.require(False, path, f"{outcome_ref} 未被任何 AST 的 outcome_refs 覆盖")
+    validate_spec_semantic_review(scope.get("semantic_review"), assertion_ids, [], path, v)
+    if scope.get("status") == "CONFIRMED" and as_dict(scope.get("semantic_review")):
+        v.require(as_dict(scope["semantic_review"]).get("status") == "PASSED", path, "CONFIRMED 验收矩阵的 semantic_review 必须为 PASSED")
 
 
 def validate_current_refs(project: Project, requirement_id: str, scope: dict[str, Any], path: Path) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
@@ -716,18 +761,36 @@ def validate_completion_review(
     validation.require(program.get("report") is None or is_nonempty(program.get("report")), path, "completion_review.program.report 不能为空")
     validation.require(isinstance(program.get("findings"), list), path, "completion_review.program.findings 必须是数组")
     semantic = as_dict(item.get("semantic"))
-    validation.require(set(semantic) == {"status", "reviewed_assertions", "findings"}, path, "completion_review.semantic 字段不完整")
     validation.require(semantic.get("status") in {"PENDING", "FAILED", "PASSED"}, path, "completion_review.semantic.status 非法")
-    reviewed = as_list(semantic.get("reviewed_assertions"))
-    validation.require(all(isinstance(ref, str) and ref in assertion_ids for ref in reviewed), path, "completion_review.semantic.reviewed_assertions 包含不存在的 AST")
     validation.require(isinstance(semantic.get("findings"), list), path, "completion_review.semantic.findings 必须是数组")
+    assertion_reviews = [as_dict(review) for review in as_list(semantic.get("assertion_reviews"))]
+    if "assertion_reviews" in semantic:
+        validation.require(set(semantic) == {"status", "assertion_reviews", "findings"}, path, "completion_review.semantic 字段不完整")
+        reviewed = [str(review.get("assertion_id")) for review in assertion_reviews]
+        validation.require(len(reviewed) == len(set(reviewed)), path, "completion_review.semantic.assertion_id 不能重复")
+        validation.require(set(reviewed) <= assertion_ids, path, "completion_review.semantic.assertion_reviews 包含不存在的 AST")
+        for review in assertion_reviews:
+            assertion_id = review.get("assertion_id")
+            validation.require(set(review) == {"assertion_id", "expected_semantics", "implementation_refs", "test_refs", "test_observation", "semantic_match", "unresolved_questions"}, path, f"{assertion_id} 语义复核字段不完整")
+            validation.require(is_nonempty(review.get("expected_semantics")), path, f"{assertion_id}.expected_semantics 不能为空")
+            validation.require(bool(as_list(review.get("implementation_refs"))) and all(is_nonempty(ref) for ref in as_list(review.get("implementation_refs"))), path, f"{assertion_id}.implementation_refs 必须非空")
+            validation.require(bool(as_list(review.get("test_refs"))) and all(is_nonempty(ref) for ref in as_list(review.get("test_refs"))), path, f"{assertion_id}.test_refs 必须非空")
+            validation.require(is_nonempty(review.get("test_observation")), path, f"{assertion_id}.test_observation 不能为空")
+            validation.require(review.get("semantic_match") in {"MATCH", "MISMATCH", "UNCERTAIN"}, path, f"{assertion_id}.semantic_match 非法")
+            validation.require(isinstance(review.get("unresolved_questions"), list), path, f"{assertion_id}.unresolved_questions 必须是数组")
+    else:
+        validation.require(set(semantic) == {"status", "reviewed_assertions", "findings"}, path, "completion_review.semantic 字段不完整")
+        reviewed = as_list(semantic.get("reviewed_assertions"))
+        validation.require(all(isinstance(ref, str) and ref in assertion_ids for ref in reviewed), path, "completion_review.semantic.reviewed_assertions 包含不存在的 AST")
     if required:
         validation.require(item.get("status") == "PASSED", path, "READY 实现计划 completion_review.status 必须为 PASSED")
         validation.require(item.get("performed_after_self_test") is True, path, "READY 实现计划必须记录复核发生在自测之后")
         validation.require(preflight.get("status") == "PASSED" and is_nonempty(preflight.get("report")), path, "READY 实现计划的自测前覆盖预检必须通过并有报告")
         validation.require(program.get("status") == "PASSED" and is_nonempty(program.get("command")) and is_nonempty(program.get("report")) and not as_list(program.get("findings")), path, "READY 实现计划的程序化完成复核必须通过且无 findings")
+        validation.require("assertion_reviews" in semantic, path, "READY 实现计划必须使用逐 AST assertion_reviews")
         validation.require(semantic.get("status") == "PASSED" and not as_list(semantic.get("findings")), path, "READY 实现计划的语义完成复核必须通过且无 findings")
-        validation.require(set(reviewed) >= assertion_ids, path, "READY 实现计划必须逐一记录全部 AST 的语义复核")
+        validation.require(set(reviewed) == assertion_ids, path, "READY 实现计划必须逐一且仅记录全部 AST 的语义复核")
+        validation.require(all(review.get("semantic_match") == "MATCH" and not as_list(review.get("unresolved_questions")) for review in assertion_reviews), path, "READY 实现计划的逐 AST 语义复核必须全部 MATCH 且无未决疑点")
 
 
 def artifact_path(root: Path, location: str) -> Path:

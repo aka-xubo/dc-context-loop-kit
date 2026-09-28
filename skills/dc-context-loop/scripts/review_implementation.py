@@ -96,7 +96,7 @@ def preflight(plan_file: Path, matrix_file: Path | None, spec_file: Path | None)
         and program_review.get("report") is None
         and not as_list(program_review.get("findings"))
         and semantic_review.get("status") == "PENDING"
-        and not as_list(semantic_review.get("reviewed_assertions"))
+        and not as_list(semantic_review.get("assertion_reviews"))
         and not as_list(semantic_review.get("findings"))
     )
     check(review_reset, "开工前旧完成复核状态必须重置为 PENDING")
@@ -283,8 +283,18 @@ def review(plan_file: Path, event_file: Path, repository_override: Path | None, 
     check(nonempty(program.get("report")), "计划记录程序化复核报告定位")
     semantic = as_dict(completion_review.get("semantic"))
     check(semantic.get("status") == "PASSED", "计划记录 Agent 语义完成复核通过")
-    reviewed = {str(ref) for ref in as_list(semantic.get("reviewed_assertions"))}
-    check(plan_assertions <= reviewed, "计划中的行为断言均已被语义复核记录")
+    assertion_reviews = [as_dict(item) for item in as_list(semantic.get("assertion_reviews"))]
+    reviewed = [str(item.get("assertion_id")) for item in assertion_reviews]
+    check(len(reviewed) == len(set(reviewed)), "逐 AST 语义复核不存在重复 assertion_id")
+    check(set(reviewed) == plan_assertions, "逐 AST 语义复核恰好覆盖计划中的行为断言")
+    for item in assertion_reviews:
+        assertion_id = item.get("assertion_id")
+        check(nonempty(item.get("expected_semantics")), f"语义复核 {assertion_id} 记录预期语义")
+        check(bool(as_list(item.get("implementation_refs"))) and all(nonempty(ref) for ref in as_list(item.get("implementation_refs"))), f"语义复核 {assertion_id} 记录实现定位")
+        check(bool(as_list(item.get("test_refs"))) and all(nonempty(ref) for ref in as_list(item.get("test_refs"))), f"语义复核 {assertion_id} 记录测试定位")
+        check(nonempty(item.get("test_observation")), f"语义复核 {assertion_id} 记录实际测试观察")
+        check(item.get("semantic_match") == "MATCH", f"语义复核 {assertion_id} 的 expected、实现与测试必须 MATCH")
+        check(not as_list(item.get("unresolved_questions")), f"语义复核 {assertion_id} 不存在未决疑点")
 
     report = checks + errors
     return not errors, report

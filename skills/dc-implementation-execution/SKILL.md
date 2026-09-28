@@ -1,6 +1,8 @@
 ---
 name: dc-implementation-execution
 description: 根据已确认的 REQ、验收场景和 CHK/AST 矩阵，复用 dc-context-loop 提供的 Issue 会话上下文，先盘点代码结构与项目上下文，必要时与负责人确认未决决策，再制定并执行完整实现计划。对可单元验证的行为默认执行测试先行；仅在明确工程性、外部系统或无稳定公开接口时记录豁免。
+metadata:
+  version: "1.0.0"
 ---
 
 # Implementation Execution
@@ -98,7 +100,7 @@ human_gate:
 
 所有当前矩阵 AST 必须至少被一个切片覆盖；工程或就绪切片可以没有 AST，但不能用它们掩盖行为切片的缺失。切片之间的工程依赖写入 `depends_on`，不把业务依赖伪装成实现依赖。
 
-`实现计划.md` 是当前计划，不保存历史版本。首次制定计划时写入当前 `spec_ref`。后续确认了新 SPEC 时，在进入新一轮实现前必须把当前计划更新到新的 `spec_ref`、恢复为 `PLANNED`、重新规划受影响切片，并将 `completion_review` 的总状态、预检、程序复核和语义复核全部重置为 `PENDING`；旧报告和 reviewed assertions 不得作为新 SPEC 的当前结果。不受影响的代码可以复用，但全部必需 AST 仍须按当前矩阵重新通过覆盖预检。
+`实现计划.md` 是当前计划，不保存历史版本。首次制定计划时写入当前 `spec_ref`。后续确认了新 SPEC 时，在进入新一轮实现前必须把当前计划更新到新的 `spec_ref`、恢复为 `PLANNED`、重新规划受影响切片，并将 `completion_review` 的总状态、预检、程序复核和语义复核全部重置为 `PENDING`；旧报告和 `assertion_reviews` 不得作为新 SPEC 的当前结果。不受影响的代码可以复用，但全部必需 AST 仍须按当前矩阵重新通过覆盖预检。
 
 计划机器块更新后，使用 `dc-context-loop/scripts/render_implementation_plan.py` 结合当前 `验收矩阵.md` 生成同一文件的人类可读章节；渲染完成后使用 `--check` 确认视图没有漂移。人类章节不是第二份计划事实，不得手工维护。
 
@@ -163,12 +165,14 @@ RED/GREEN/REFACTOR 只记录实现过程，不生成正式 RUN/ART。
 
 程序复核通过后，Agent 必须逐一对照当前 REQ、SPEC、实现计划、代码 diff 和开发自测结果，填写 `completion_review.semantic`：
 
-- 每个已声明完成的行为 AST 都要说明生产实现、测试结果与目标语义的对应关系；
+- `assertion_reviews` 必须恰好逐一覆盖当前计划的全部行为 AST，不得只有 AST ID 列表，也不得重复或加入计划外 AST；
+- 每项必须记录 `expected_semantics`、`implementation_refs`、`test_refs`、`test_observation`、`semantic_match` 和 `unresolved_questions`；
 - 仅有文件或测试引用但行为未实现、测试未覆盖目标语义或交付摘要不真实时，复核失败，回到 IMPLEMENTATION 修复；
 - 发现业务结果、范围、失败规则或验收观察面变化时，停止发布并路由到 REQ/SPEC；
-- 只有全部行为 AST 通过语义复核且没有未决语义疑点，才能固定 commit。
+- `MISMATCH` 表示实现或测试与目标语义冲突，返回 IMPLEMENTATION 或定义节点；`UNCERTAIN` 表示证据不足，保持阻塞；
+- 只有全部 `semantic_match` 都为 `MATCH`、每项 `unresolved_questions` 为空且顶层无 findings，才能将语义复核标为 `PASSED` 并固定 commit。
 
-语义复核是 Agent 的判断，不得由脚本用文件名、测试名、退出码或文本匹配替代。复核结论必须记录 reviewed AST、结论、实现定位、测试定位和遗留疑点。
+语义复核是 Agent 的判断，不得由脚本用文件名、测试名、退出码或文本匹配替代。测试实际观察必须与 AST 的预期语义并列记录，使相反语义即使测试通过也会被判为 `MISMATCH`。
 
 ## IMPLEMENTATION 完成事件
 
@@ -187,7 +191,7 @@ RED/GREEN/REFACTOR 只记录实现过程，不生成正式 RUN/ART。
 5. 没有未处理 blocker，生产代码和测试引用已记录；
 6. 自测前覆盖预检已通过；
 7. 自测后程序化完成复核已通过并生成报告；
-8. 自测后 Agent 语义完成复核已通过，所有行为 AST 均已 reviewed；
+8. 自测后 Agent 语义完成复核已通过，所有行为 AST 均有完整且为 `MATCH` 的 `assertion_reviews`；
 9. 应用就绪校验通过，并已形成完整 Git commit；事件中的仓库路径和 commit 已通过 `--verify-git` 校验。
 
 `READY` 只表示该次实现交付的 commit 具备交给验收角色验证的条件，不代表 `SATISFIED`。完成实现后固定 commit，再由 `dc-acceptance-verification` 执行正式 RUN/ART；提交变化会使当前验收证据失效。

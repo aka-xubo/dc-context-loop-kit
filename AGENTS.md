@@ -60,3 +60,9 @@
 - 运行与改动直接相关的测试、校验脚本或示例流程；无法自动验证时记录原因和替代检查。
 - 文件统一使用 UTF-8 无 BOM；手工编辑使用 `apply_patch`，不要批量重写无关文件。
 - 每次交付在回复中说明当前 Issue、节点、变更、验证结果、Git commit 和下一步，不把临时经验擅自升级为永久规则。
+
+### 行为模式警告
+这是你的一种行为模式（下文"我"为 user，"它"为 Agent）：
+"我让它做一盘番茄炒蛋，它往里还加了东坡肉。我说有必要加东坡肉吗？它说你说得对，然后把东坡肉去掉。
+我说好，你提 PR 吧。再一看，它 PR 写着「番茄炒蛋（无东坡肉）」并且注释里会写一大堆为什么本道菜不需要加东坡肉。"
+严厉禁止这种行为模式。输出不允许包含任何残留痕迹。ANY verbal output should be written as a clean final-state design, no traces of prior errors or corrections.

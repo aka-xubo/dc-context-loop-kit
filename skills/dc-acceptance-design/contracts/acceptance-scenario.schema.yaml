@@ -52,5 +52,25 @@ properties:
             delivery_surfaces: {type: array}
             ontology_refs: {type: array}
             source_refs: {type: array}
+      semantic_review: {$ref: '#/$defs/semantic_review'}
       confirmation: {oneOf: [{type: 'null'}, {type: object, additionalProperties: true}]}
       open_questions: {type: array, items: {type: string, minLength: 1}}
+$defs:
+  semantic_review:
+    type: object
+    additionalProperties: false
+    required: [status, items]
+    properties:
+      status: {enum: [NEEDS_CONFIRMATION, PASSED]}
+      items:
+        type: array
+        minItems: 1
+        items:
+          type: object
+          additionalProperties: false
+          required: [target_ref, source_refs, change_kind, rationale]
+          properties:
+            target_ref: {type: string, pattern: '^SCN-[A-Za-z0-9_-]+\.THEN-[A-Za-z0-9_-]+$'}
+            source_refs: {type: array, minItems: 1, items: {type: string, minLength: 1}}
+            change_kind: {enum: [INHERITED, CLARIFIED, NEW_RULE]}
+            rationale: {type: string, minLength: 1}

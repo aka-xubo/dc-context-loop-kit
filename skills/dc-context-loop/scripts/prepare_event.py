@@ -200,7 +200,7 @@ def validate_specification(specification: Any) -> None:
     if "changes" in specification:
         validate_specification_delta(specification)
         return
-    ensure_keys(specification, {"requirement_ref", "scenarios", "checks", "assertions", "open_questions"}, "specification")
+    ensure_keys(specification, {"requirement_ref", "scenarios", "checks", "assertions", "semantic_review", "open_questions"}, "specification")
     for field in ("requirement_ref", "scenarios", "checks", "assertions", "open_questions"):
         require(field in specification, f"specification 缺少字段: {field}")
     require(isinstance(specification["requirement_ref"], str) and REQ_ID_RE.fullmatch(specification["requirement_ref"]), "specification.requirement_ref 必须为 REQ-*")
@@ -268,6 +268,75 @@ def validate_specification(specification: Any) -> None:
             require("predicate" not in assertion, f"assertions[{index}] 为 semantic 时不能定义 predicate")
         assertion_ids.append(assertion["id"])
     require(len(assertion_ids) == len(set(assertion_ids)), "specification.assertions ID 不能重复")
+    validate_spec_semantic_review(specification)
+
+
+def specification_semantic_targets(specification: dict[str, Any]) -> set[str]:
+    if "changes" not in specification:
+        scenarios = specification.get("scenarios", [])
+        assertions = specification.get("assertions", [])
+    else:
+        changes = specification["changes"]
+        scenarios = changes["added"]["scenarios"] + changes["modified"]["scenarios"]
+        assertions = changes["added"]["assertions"] + changes["modified"]["assertions"]
+    return {
+        f"{scenario['id']}.{outcome['id']}"
+        for scenario in scenarios
+        for outcome in scenario.get("then", [])
+    } | {assertion["id"] for assertion in assertions}
+
+
+def validate_spec_semantic_review(
+    specification: dict[str, Any],
+    *,
+    required: bool = False,
+    publish: bool = False,
+) -> None:
+    review = specification.get("semantic_review")
+    if review is None:
+        require(not required, "当前待处理 SPEC 必须包含 semantic_review")
+        return
+    require(isinstance(review, dict), "specification.semantic_review 必须是对象")
+    ensure_keys(review, {"status", "items"}, "specification.semantic_review")
+    require(review.get("status") in {"NEEDS_CONFIRMATION", "PASSED"}, "specification.semantic_review.status 非法")
+    items = review.get("items")
+    require(isinstance(items, list), "specification.semantic_review.items 必须是数组")
+    expected = specification_semantic_targets(specification)
+    if expected:
+        require(bool(items), "specification.semantic_review.items 必须覆盖本次 THEN 和 AST")
+    target_refs: list[str] = []
+    has_new_rule = False
+    for index, item in enumerate(items):
+        label = f"specification.semantic_review.items[{index}]"
+        require(isinstance(item, dict), f"{label} 必须是对象")
+        ensure_keys(item, {"target_ref", "source_refs", "change_kind", "rationale"}, label)
+        target_ref = nonempty(item.get("target_ref"), f"{label}.target_ref")
+        require(
+            re.fullmatch(r"(?:SCN-[A-Za-z0-9_-]+\.THEN-[A-Za-z0-9_-]+|AST-[A-Za-z0-9_-]+)", target_ref) is not None,
+            f"{label}.target_ref 必须引用 THEN 或 AST",
+        )
+        source_refs = item.get("source_refs")
+        require(isinstance(source_refs, list) and source_refs, f"{label}.source_refs 必须是非空数组")
+        for source_index, source_ref in enumerate(source_refs):
+            nonempty(source_ref, f"{label}.source_refs[{source_index}]")
+        change_kind = item.get("change_kind")
+        require(change_kind in {"INHERITED", "CLARIFIED", "NEW_RULE"}, f"{label}.change_kind 非法")
+        nonempty(item.get("rationale"), f"{label}.rationale")
+        has_new_rule = has_new_rule or change_kind == "NEW_RULE"
+        target_refs.append(target_ref)
+    require(len(target_refs) == len(set(target_refs)), "specification.semantic_review.target_ref 不能重复")
+    require(
+        set(target_refs) == expected,
+        "specification.semantic_review 必须恰好覆盖本次全部 THEN 和 AST："
+        f"缺失 {', '.join(sorted(expected - set(target_refs))) or '无'}；"
+        f"多余 {', '.join(sorted(set(target_refs) - expected)) or '无'}",
+    )
+    if has_new_rule:
+        require(review.get("status") == "NEEDS_CONFIRMATION", "包含 NEW_RULE 时 semantic_review.status 必须为 NEEDS_CONFIRMATION")
+        require(bool(specification.get("open_questions")), "包含 NEW_RULE 时 specification.open_questions 必须非空")
+    if publish:
+        require(not has_new_rule, "包含 NEW_RULE 的 SPEC 只能作为待确认草案，不能正式发布")
+        require(review.get("status") == "PASSED", "正式发布的 SPEC semantic_review.status 必须为 PASSED")
 
 
 def validate_delta_scenario(scenario: Any, label: str) -> str:
@@ -321,7 +390,7 @@ def validate_delta_assertion(assertion: Any, label: str) -> str:
 
 
 def validate_specification_delta(specification: dict[str, Any]) -> None:
-    ensure_keys(specification, {"requirement_ref", "base_spec_ref", "changes", "open_questions"}, "specification")
+    ensure_keys(specification, {"requirement_ref", "base_spec_ref", "changes", "semantic_review", "open_questions"}, "specification")
     for field in ("base_spec_ref", "changes", "open_questions"):
         require(field in specification, f"增量 specification 缺少字段: {field}")
     require(isinstance(specification["base_spec_ref"], str) and re.fullmatch(r"SPEC-[A-Za-z0-9_-]+", specification["base_spec_ref"]), "specification.base_spec_ref 必须为 SPEC-*")
@@ -367,6 +436,7 @@ def validate_specification_delta(specification: dict[str, Any]) -> None:
     require(not (ids_by_kind["added"] & ids_by_kind["modified"]), "同一 ID 不能同时新增和修改")
     require(not (ids_by_kind["added"] & ids_by_kind["removed"]), "同一 ID 不能同时新增和删除")
     require(not (ids_by_kind["modified"] & ids_by_kind["removed"]), "同一 ID 不能同时修改和删除")
+    validate_spec_semantic_review(specification)
 
 
 def merge_specification(base: dict[str, Any], delta: dict[str, Any]) -> dict[str, Any]:
@@ -461,11 +531,8 @@ def validate(event: dict[str, Any]) -> dict[str, Any]:
             require(isinstance(program.get("report"), str) and program["report"].strip(), "completion_review.program.report 必须非空")
             require(program.get("findings") == [], "completion_review.program.findings 必须为空")
             semantic = review.get("semantic", {})
-            require(semantic.get("status") == "PASSED", "completion_review.semantic.status 必须为 PASSED")
-            require(isinstance(semantic.get("reviewed_assertions"), list) and semantic["reviewed_assertions"], "completion_review.semantic.reviewed_assertions 必须为非空数组")
-            require(semantic.get("findings") == [], "completion_review.semantic.findings 必须为空")
             implementation_assertions = {value for value in implementation.get("spec_refs", []) if isinstance(value, str) and value.startswith("AST-")}
-            require(implementation_assertions.issubset(set(semantic.get("reviewed_assertions", []))), "completion_review.semantic 必须覆盖 implementation.spec_refs 中的全部 AST")
+            validate_implementation_semantic_review(semantic, implementation_assertions)
         slice_ids = []
         for index, item in enumerate(implementation["completed_items"]):
             require(isinstance(item, dict), f"implementation.completed_items[{index}] 必须是对象")
@@ -638,6 +705,51 @@ def validate(event: dict[str, Any]) -> dict[str, Any]:
             nonempty(action.get("action"), f"next_actions[{index}].action")
             nonempty(action.get("owner"), f"next_actions[{index}].owner")
     return {"event_id": event_id, "node": node, "subject_id": subject_id}
+
+
+def validate_implementation_semantic_review(semantic: Any, expected_assertions: set[str]) -> None:
+    require(isinstance(semantic, dict), "completion_review.semantic 必须是对象")
+    ensure_keys(semantic, {"status", "assertion_reviews", "findings"}, "completion_review.semantic")
+    reviews = semantic.get("assertion_reviews")
+    require(isinstance(reviews, list) and reviews, "completion_review.semantic.assertion_reviews 必须为非空数组")
+    assertion_ids: list[str] = []
+    matches: list[str] = []
+    unresolved: list[Any] = []
+    for index, review in enumerate(reviews):
+        label = f"completion_review.semantic.assertion_reviews[{index}]"
+        require(isinstance(review, dict), f"{label} 必须是对象")
+        ensure_keys(
+            review,
+            {"assertion_id", "expected_semantics", "implementation_refs", "test_refs", "test_observation", "semantic_match", "unresolved_questions"},
+            label,
+        )
+        assertion_id = nonempty(review.get("assertion_id"), f"{label}.assertion_id")
+        require(AST_ID_RE.fullmatch(assertion_id) is not None, f"{label}.assertion_id 必须为 AST-*")
+        nonempty(review.get("expected_semantics"), f"{label}.expected_semantics")
+        for field in ("implementation_refs", "test_refs"):
+            refs = review.get(field)
+            require(isinstance(refs, list) and refs, f"{label}.{field} 必须是非空数组")
+            for ref_index, ref in enumerate(refs):
+                nonempty(ref, f"{label}.{field}[{ref_index}]")
+        nonempty(review.get("test_observation"), f"{label}.test_observation")
+        semantic_match = review.get("semantic_match")
+        require(semantic_match in {"MATCH", "MISMATCH", "UNCERTAIN"}, f"{label}.semantic_match 非法")
+        questions = review.get("unresolved_questions")
+        require(isinstance(questions, list), f"{label}.unresolved_questions 必须是数组")
+        for question_index, question in enumerate(questions):
+            nonempty(question, f"{label}.unresolved_questions[{question_index}]")
+        assertion_ids.append(assertion_id)
+        matches.append(semantic_match)
+        unresolved.extend(questions)
+    require(len(assertion_ids) == len(set(assertion_ids)), "completion_review.semantic.assertion_id 不能重复")
+    require(
+        set(assertion_ids) == expected_assertions,
+        "completion_review.semantic.assertion_reviews 必须恰好覆盖 implementation.spec_refs 中的全部 AST",
+    )
+    require(all(value == "MATCH" for value in matches), "completion_review.semantic.semantic_match 必须全部为 MATCH")
+    require(not unresolved, "completion_review.semantic.unresolved_questions 必须全部为空")
+    require(semantic.get("status") == "PASSED", "completion_review.semantic.status 必须为 PASSED")
+    require(semantic.get("findings") == [], "completion_review.semantic.findings 必须为空")
 
 
 def _event_from_comment(item: dict[str, Any]) -> dict[str, Any] | None:
@@ -927,7 +1039,7 @@ def render_implementation(event: dict[str, Any], spec_subject_id: str, specifica
     )
     review = implementation["completion_review"]
     semantic = review["semantic"]
-    reviewed = ", ".join(semantic["reviewed_assertions"])
+    reviewed = ", ".join(item["assertion_id"] for item in semantic["assertion_reviews"])
     actions = "\n".join(f"- {item['action']}：{item['owner']}" for item in impact["next_actions"]) or "- 待分析"
     return f"""[DP:IMPLEMENTATION] {event['subject_id']} 实现完成
 
@@ -1582,6 +1694,7 @@ def main() -> int:
             require(args.requirement_file is None, "--requirement-file 只用于 REQ 事件")
         effective_specification = None
         if info["node"] == "SPEC":
+            validate_spec_semantic_review(event["specification"], required=True, publish=True)
             is_delta = "changes" in event["specification"]
             if is_delta:
                 require(args.base_spec_file is not None, "增量 SPEC 发布前必须提供 --base-spec-file 合并基础快照")

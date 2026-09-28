@@ -1,6 +1,8 @@
 ---
 name: dc-acceptance-verification
 description: 在实现计划 READY 后，由验收角色执行当前 CHK 的真实验证并记录可复核 RUN/ART。
+metadata:
+  version: "1.0.0"
 ---
 
 # Acceptance Verification

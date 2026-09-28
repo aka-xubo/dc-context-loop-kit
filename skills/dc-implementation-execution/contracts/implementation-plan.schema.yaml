@@ -83,13 +83,34 @@ properties:
               report: {type: [string, 'null']}
               findings: {type: array}
           semantic:
-            type: object
-            additionalProperties: false
-            required: [status, reviewed_assertions, findings]
-            properties:
-              status: {enum: [PENDING, FAILED, PASSED]}
-              reviewed_assertions: {type: array, items: {type: string, pattern: '^AST-[A-Za-z0-9_-]+$'}}
-              findings: {type: array}
+            oneOf:
+              - type: object
+                additionalProperties: false
+                required: [status, reviewed_assertions, findings]
+                properties:
+                  status: {enum: [PENDING, FAILED, PASSED]}
+                  reviewed_assertions: {type: array, items: {type: string, pattern: '^AST-[A-Za-z0-9_-]+$'}}
+                  findings: {type: array}
+              - type: object
+                additionalProperties: false
+                required: [status, assertion_reviews, findings]
+                properties:
+                  status: {enum: [PENDING, FAILED, PASSED]}
+                  assertion_reviews:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [assertion_id, expected_semantics, implementation_refs, test_refs, test_observation, semantic_match, unresolved_questions]
+                      properties:
+                        assertion_id: {type: string, pattern: '^AST-[A-Za-z0-9_-]+$'}
+                        expected_semantics: {type: string, minLength: 1}
+                        implementation_refs: {type: array, minItems: 1, items: {type: string, minLength: 1}}
+                        test_refs: {type: array, minItems: 1, items: {type: string, minLength: 1}}
+                        test_observation: {type: string, minLength: 1}
+                        semantic_match: {enum: [MATCH, MISMATCH, UNCERTAIN]}
+                        unresolved_questions: {type: array, items: {type: string, minLength: 1}}
+                  findings: {type: array}
       startup_checklist:
         type: object
         additionalProperties: false

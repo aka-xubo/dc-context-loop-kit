@@ -1,6 +1,8 @@
 ---
 name: dc-requirement-slicing
 description: 判断输入是新增 REQ、修改当前定义，还是纯实现变化。
+metadata:
+  version: "1.0.0"
 ---
 
 # Requirement Slicing

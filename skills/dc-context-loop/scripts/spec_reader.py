@@ -27,7 +27,8 @@ def _status(status: str) -> tuple[str, str]:
 
 def content_digest(specification: dict[str, Any]) -> str:
     """Hash only the effective SPEC content, excluding publication metadata."""
-    payload = json.dumps(specification, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    content = {key: value for key, value in specification.items() if key != "semantic_review"}
+    payload = json.dumps(content, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     return f"sha256:{sha256(payload.encode('utf-8')).hexdigest()}"
 
 
@@ -142,6 +143,10 @@ def render(event: dict[str, Any], specification: dict[str, Any], status: str = "
     blocking_count = sum(1 for item in checks if item.get("required") and item.get("blocking"))
     nonblocking_count = sum(1 for item in checks if item.get("required") and not item.get("blocking"))
     open_questions = specification.get("open_questions", [])
+    semantic_review = as_dict(event.get("specification", {}).get("semantic_review"))
+    semantic_items = semantic_review.get("items", [])
+    semantic_status = semantic_review.get("status", "历史规格未记录")
+    new_rule_count = sum(1 for item in semantic_items if as_dict(item).get("change_kind") == "NEW_RULE")
     confirmation = "待负责人确认" if status_code == "DRAFT" else "已确认，依据当前事件"
     rendered_checks: set[str] = set()
     scenario_html: list[str] = []
@@ -231,7 +236,7 @@ def render(event: dict[str, Any], specification: dict[str, Any], status: str = "
       <section class="summary">
         <h1>{_text(reader_title)}</h1>
         <p>按场景集中展示业务结果、前置条件、执行操作、预期结果和验证安排，读者无需在 SCN、CHK、AST 之间来回查找。</p>
-        <div class="summary-meta"><span>关联需求 <b>{_text(requirement_ref)}</b></span><span>规格状态 <b>{status_code}</b></span><span>内容摘要 <b>{_text(digest)}</b></span><span>本次调整 <b>{_change_summary(event)}</b></span></div>
+        <div class="summary-meta"><span>关联需求 <b>{_text(requirement_ref)}</b></span><span>规格状态 <b>{status_code}</b></span><span>语义审查 <b>{_text(semantic_status)}</b></span><span>审查目标 <b>{len(semantic_items)} 项</b></span><span>新增规则 <b>{new_rule_count} 项</b></span><span>内容摘要 <b>{_text(digest)}</b></span><span>本次调整 <b>{_change_summary(event)}</b></span></div>
         <ul><li><strong>覆盖范围</strong><ul><li>{len(scenarios)} 个场景（SCN）</li><li>{len(checks)} 个检查项（CHK）<ul><li>{blocking_count} 项失败阻断</li><li>{nonblocking_count} 项必需但不阻断</li></ul></li><li>{len(assertions)} 条验收断言（AST）</li></ul></li></ul>
         {questions_block}
       </section>

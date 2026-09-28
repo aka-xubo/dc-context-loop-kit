@@ -237,7 +237,14 @@ event:
         findings: []
       semantic:
         status: PASSED
-        reviewed_assertions: [AST-EVENT-CONTRACT-DOCS-001]
+        assertion_reviews:
+          - assertion_id: AST-EVENT-CONTRACT-DOCS-001
+            expected_semantics: 完成事件必须逐 AST 记录语义复核依据
+            implementation_refs: [skills/dc-context-loop/contracts/event.schema.yaml]
+            test_refs: [skills/dc-context-loop/scripts/context_loop_test.py]
+            test_observation: 结构化复核缺字段或语义不匹配时事件准备失败
+            semantic_match: MATCH
+            unresolved_questions: []
         findings: []
   impact:
     affected_ids: [REQ-EVENT-CONTRACT-DOCS, SPEC-001]
