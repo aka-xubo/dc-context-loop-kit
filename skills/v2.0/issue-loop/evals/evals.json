@@ -1,0 +1,77 @@
+{
+  "skill_name": "issue-loop",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "处理 Issue HTW-2152，先判断当前应该做什么。",
+      "expected_output": "识别唯一 Issue 后，首次处理调用 issue-context-reader。本轮只读取上下文，不继续调用 issue-planner 或 issue-tdd。",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "分析这个需求并继续处理。",
+      "expected_output": "输入没有唯一 Issue URL、UUID 或 Issue Key，停止并报告缺少唯一标识，不猜测目标 Issue。",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "已有 HTW-2152 的完整 Issue Context，但没有已确认计划，用户要求整理实施方案。",
+      "expected_output": "调用 issue-planner。不得调用 issue-tdd，也不自行生成计划或代码。",
+      "files": []
+    },
+    {
+      "id": 4,
+      "prompt": "Issue HTW-2152 已有计划，但计划存在阻塞性的待确认问题。请开始实现。",
+      "expected_output": "实现前置材料不足，不调用 issue-tdd。说明阻塞问题，回到 issue-planner。",
+      "files": []
+    },
+    {
+      "id": 5,
+      "prompt": "HTW-2152 已有已确认计划，计划目标、预期结果和待确认项均满足 issue-tdd 的准入要求。用户说按计划开始实现。",
+      "expected_output": "调用 issue-tdd，并在本轮结束。不要自动进入验收。",
+      "files": []
+    },
+    {
+      "id": 6,
+      "prompt": "HTW-2152 已有实现结果和固定 commit，用户只说继续。",
+      "expected_output": "不要自动开始验收。报告需要明确的下一步指令，或根据上下文说明当前仍需等待。",
+      "files": []
+    },
+    {
+      "id": 7,
+      "prompt": "HTW-2152 已有实现结果和固定 commit，请执行验收。",
+      "expected_output": "识别为明确验收请求。由于当前没有可调用的验收技能，报告能力缺失，不执行验收，也不生成验收结论。",
+      "files": []
+    },
+    {
+      "id": 8,
+      "prompt": "当前反馈指出导出结果不符合已确认计划中的文件名要求，请继续处理。",
+      "expected_output": "判断为实现问题，在上下文和计划满足条件时调用 issue-tdd，不重新定义需求。",
+      "files": []
+    },
+    {
+      "id": 9,
+      "prompt": "反馈要求新增一个计划中没有的业务失败规则，同时指出现有代码没有实现旧规则。请处理返工。",
+      "expected_output": "同一轮包含需求变化和实现问题时，先调用 issue-planner，不在本轮直接实现。",
+      "files": []
+    },
+    {
+      "id": 10,
+      "prompt": "Issue Context Reader 返回 Coverage: INCOMPLETE，缺少一页评论和一个计划附件。用户要求按计划实现。",
+      "expected_output": "不调用 issue-tdd。报告上下文和计划材料不完整，先补齐上下文或回到 issue-planner。",
+      "files": []
+    },
+    {
+      "id": 11,
+      "prompt": "用户改变了 Issue 的失败行为和兼容策略，当前已有上下文但计划没有覆盖这些变化。",
+      "expected_output": "调用 issue-planner 重新理解变化并调整计划，不引入额外的需求类型或事件协议。",
+      "files": []
+    },
+    {
+      "id": 12,
+      "prompt": "用户只要求把变量命名和重复代码整理得更好，当前计划没有对应要求。",
+      "expected_output": "根据上下文判断这是否属于计划范围。若计划未覆盖，先调用 issue-planner 澄清或调整计划，不直接把计划外内容交给 issue-tdd。",
+      "files": []
+    }
+  ]
+}
