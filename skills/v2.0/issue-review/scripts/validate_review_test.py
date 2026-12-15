@@ -218,6 +218,10 @@ class ValidateReviewTest(unittest.TestCase):
         review = replace(REVIEW, "| 失败路径：不支持的格式返回 400 |", "| V9：请求不支持的格式时返回 400 |")
         self.assert_check_fails(review, "计划依据引用的标签在计划中不存在：V9")
 
+    def test_check_accepts_basis_from_any_section_but_7(self) -> None:
+        for basis in ["当前限制：当前入口只接受 csv", "待确认项：无"]:
+            self.assert_check_ok(replace(REVIEW, "| 失败路径：不支持的格式返回 400 |", f"| {basis} |"))
+
     def test_check_plan_basis_splits_on_first_colon(self) -> None:
         self.assert_check_ok(replace(
             REVIEW, "| 包含：后端新增 `format=xlsx` 导出 |", "| 包含：后端新增 `format=xlsx` 导出：补充 |"
