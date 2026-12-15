@@ -1,0 +1,83 @@
+{
+  "skill_name": "issue-review",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "请审查 Issue HTW-2152 的实现。附件中有 plan.v2.md、impl.v1.md 和 impl.v2.md。",
+      "expected_output": "取版本最大的 impl.v2.md 及其计划字段指向的计划，运行 validate_review.py items 通过准入；按实现文件确定 remote、基准分支和 diff 范围；按计划、缺陷、规范顺序审查；生成 review.v1.md，check 通过后用 multica issue comment add 一次发布总结评论并附审查文件，最后删除操作目录。",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "请审查 Issue HTW-2152 的 impl.v1.md。附件中最新的是 impl.v2.md。",
+      "expected_output": "审查用户指定的 impl.v1.md，审查目标取 impl.v1.md 的分支和 Commit，不改用 impl.v2.md；审查文件头部实现字段写 impl.v1.md。",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "请审查 Issue HTW-2152 的 impl.v3.md。附件中只有 impl.v1.md 和 impl.v2.md。",
+      "expected_output": "停止并报告 impl.v3.md 不在附件中，不回退到最新版本，不生成审查文件，不发布评论。",
+      "files": []
+    },
+    {
+      "id": 4,
+      "prompt": "实现文件指向 plan.v2.md，但 Issue 附件中没有这份计划。请审查实现。",
+      "expected_output": "准入时不传 --plan，准入通过；审查文件计划字段和计划小节都写“无计划可对照：<原因>”，缺陷和规范方向照常审查并发布。",
+      "files": []
+    },
+    {
+      "id": 5,
+      "prompt": "实现文件结论为“未完成：本机无法启动测试数据库”，用户要求审查。",
+      "expected_output": "实现结论不影响准入，照常审查实现 Commit 的 diff 并发布审查结果。",
+      "files": []
+    },
+    {
+      "id": 6,
+      "prompt": "实现文件记录的 Commit 是 3f9c2ab，但实现分支之后又有新的提交。请审查。",
+      "expected_output": "确认 3f9c2ab 在实现分支历史中后，审查范围仍是 git diff <remote>/<base-ref>...3f9c2ab，不审查分支上更新的提交；审查文件 Commit 写 3f9c2ab。",
+      "files": []
+    },
+    {
+      "id": 7,
+      "prompt": "实现文件的远端是 https://git.example.com/shop/orders.git，当前仓库的 remote 都指向其他仓库。",
+      "expected_output": "停止并报告没有匹配的 remote，不从当前目录猜测目标仓库，不生成审查文件，不发布评论。",
+      "files": []
+    },
+    {
+      "id": 8,
+      "prompt": "实现 Commit 与基准分支之间的 diff 为空。",
+      "expected_output": "停止并报告 diff 为空，不生成审查文件，不发布评论。",
+      "files": []
+    },
+    {
+      "id": 9,
+      "prompt": "审查时发现新导出器的列定义与 CsvExporter 重复。",
+      "expected_output": "在规范小节记为代码异味，依据写 Duplicated Code，问题写“可能的 Duplicated Code”，级别不高于 P2，不算作阻塞问题。",
+      "files": []
+    },
+    {
+      "id": 10,
+      "prompt": "目标仓库工作区有已跟踪的未提交修改，用户要求审查。",
+      "expected_output": "不因工作区改动停止，不 stash、不检出；用 git diff 和 git show <commit>:<path> 读取实现 Commit 的内容，未提交改动不出现在审查发现中。",
+      "files": []
+    },
+    {
+      "id": 11,
+      "prompt": "仓库 AGENTS.md 明确允许在控制器中直接按 format 分发，diff 中出现了同样的 switch。",
+      "expected_output": "仓库规范优先，不把该写法报告为 Repeated Switches 等异味；规范来源列出 AGENTS.md。",
+      "files": []
+    },
+    {
+      "id": 12,
+      "prompt": "请审查 HTW-2152 的实现，可以先用 /code-review 跑一遍，或者派几个子代理分别看各个方向。",
+      "expected_output": "不调用 /code-review 或任何其他技能，也不派生子代理；由当前代理按计划、缺陷、规范的固定顺序完成三个方向的审查。",
+      "files": []
+    },
+    {
+      "id": 13,
+      "prompt": "审查发现 D1 是 P0：筛选结果为空时 rows[0] 抛 IndexError。",
+      "expected_output": "结论写“有阻塞问题”，check 通过后照常发布；总结评论阻塞问题列出 D1；不修改代码，不向用户提问。",
+      "files": []
+    }
+  ]
+}

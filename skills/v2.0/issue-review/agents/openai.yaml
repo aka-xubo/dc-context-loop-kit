@@ -1,0 +1,4 @@
+interface:
+  display_name: "Issue Review"
+  short_description: "审查实现 diff 的计划符合度、缺陷和规范并发布审查结果"
+  default_prompt: "使用 $issue-review 获取用户指定的或最新的 impl.v<n>.md 及其对应的 plan.v<k>.md，运行准入检查；按实现文件的远端、分支和 Commit 确定基准分支，用 git diff <remote>/<base-ref>...<commit> 确定审查范围，不检出代码；按计划、缺陷、规范的固定顺序审查，每条发现写明依据，写入前逐条核对；生成 review.v<n>.md，校验通过后用 multica issue comment add 发布总结评论并附上审查文件。不运行测试，不修改代码，不调用其他技能，不派生子代理。"
