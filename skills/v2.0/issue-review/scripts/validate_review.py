@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Issue Review 的准入检查。
+"""Issue Review 的准入检查、审查文件校验和总结评论生成。
 
 用法：
   python3 validate_review.py items <impl.v<n>.md> [--plan <plan.v<k>.md>] --issue <issue_no>
+  python3 validate_review.py check <impl.v<n>.md> <review.v<n>.md> [--plan <plan.v<k>.md>] \
+      --issue <issue_no> --summary-out <summary.md>
 
 items：检查实现文件能否进入审查，输出审查目标和计划中可引用的标签与验收项编号。
 计划不可用时只跳过计划方向，不影响准入。
+check：先做同样的准入检查，再校验审查文件并生成总结评论。
 
 退出码：0 通过；1 校验失败；2 参数或文件错误。
 """
@@ -18,7 +21,7 @@ import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 PLAN_NAME_RE = re.compile(r"^plan\.v[1-9]\d*\.md$")
 IMPL_NAME_RE = re.compile(r"^impl\.v[1-9]\d*\.md$")
@@ -30,6 +33,40 @@ PLACEHOLDER_RE = re.compile(r"^<.*>$")
 IMPL_TITLE = "## 实现结果"
 IMPL_FIELDS = ["计划", "远端", "分支", "Commit"]
 NUMBERED_SUBSECTIONS = ["用户可观察结果", "失败与边界"]
+
+REVIEW_NAME_RE = re.compile(r"^review\.v[1-9]\d*\.md$")
+REVIEW_TITLE = "## 审查结果"
+REVIEW_HEADER_FIELDS = ["计划", "实现", "分支", "Commit", "基准", "结论"]
+REVIEW_SECTIONS = ["规范来源", "计划", "缺陷", "规范"]
+PLAN_HEADER = "| 编号 | 级别 | 类型 | 位置 | 计划依据 | 问题 | 修复建议 |"
+DEFECT_HEADER = "| 编号 | 级别 | 位置 | 触发场景 | 影响 | 修复建议 |"
+STANDARD_HEADER = "| 编号 | 级别 | 类型 | 位置 | 依据 | 问题 | 修复建议 |"
+BASELINE_RE = re.compile(r"^\S+/\S+（[0-9a-f]{7,40}；来源：(项目仓库资源|远端默认分支)）$")
+NO_PLAN_RE = re.compile(r"^无计划可对照：.+$")
+SOURCE_RE = re.compile(r"^- `[^`]+`$")
+NO_SOURCE = "- 无（使用代码异味基线）"
+LEVELS = ["P0", "P1", "P2", "P3"]
+BLOCKING_LEVELS = {"P0", "P1"}
+SMELL = "代码异味"
+
+
+@dataclass
+class Axis:
+    """一个审查方向的表格规则。text_column 是总结评论中引用的列。"""
+
+    prefix: str
+    section: str
+    name: str
+    header: str
+    types: Optional[List[str]]
+    text_column: str
+
+
+AXES = [
+    Axis("R", "计划", "计划", PLAN_HEADER, ["漏实现", "错实现", "超出范围"], "问题"),
+    Axis("D", "缺陷", "缺陷", DEFECT_HEADER, None, "触发场景"),
+    Axis("G", "规范", "规范", STANDARD_HEADER, ["违反规范", SMELL], "问题"),
+]
 
 
 class UsageError(Exception):
@@ -145,20 +182,210 @@ def admission_json(impl: Path, fields: Dict[str, str], plan: PlanInfo) -> Dict[s
     }
 
 
+def table_cells(line: str) -> List[str]:
+    return [cell.strip() for cell in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
+
+
+def split_review(lines: List[str], errors: List[str]) -> Tuple[List[str], Dict[str, List[str]]]:
+    if not lines or lines[0] != REVIEW_TITLE:
+        errors.append(f"审查文件第一行必须是“{REVIEW_TITLE}”")
+    header: List[str] = []
+    sections: Dict[str, List[str]] = {}
+    order: List[str] = []
+    current: Optional[str] = None
+    for line in lines[1:]:
+        if line.startswith("### "):
+            current = line[4:].strip()
+            order.append(current)
+            sections[current] = []
+        elif not line.strip():
+            continue
+        elif current is None:
+            header.append(line)
+        else:
+            sections[current].append(line)
+    if order != REVIEW_SECTIONS:
+        errors.append(f"文件小节必须依次为 {REVIEW_SECTIONS}，实际为 {order}")
+    return header, sections
+
+
+def parse_header(header: List[str], errors: List[str]) -> Dict[str, str]:
+    fields: Dict[str, str] = {}
+    names: List[str] = []
+    for line in header:
+        match = LABEL_RE.match(line)
+        if not match:
+            errors.append(f"审查文件头部无法识别的内容：{line}")
+            continue
+        names.append(match.group("label"))
+        fields[match.group("label")] = match.group("rest").strip()
+    if names != REVIEW_HEADER_FIELDS:
+        errors.append(f"审查文件头部字段必须依次为 {REVIEW_HEADER_FIELDS}，实际为 {names}")
+    return fields
+
+
+def check_sources(body: List[str], errors: List[str]) -> None:
+    if body == [NO_SOURCE]:
+        return
+    if not body or any(not SOURCE_RE.match(line) for line in body):
+        errors.append(f"规范来源每行必须是“- `<规范文件路径>`”，没有规范文件时写“{NO_SOURCE}”")
+
+
+def check_table(axis: Axis, body: List[str], plan: PlanInfo,
+                errors: List[str]) -> List[Dict[str, str]]:
+    if body == ["- 无"]:
+        return []
+    separator = "| " + " | ".join(["---"] * len(table_cells(axis.header))) + " |"
+    if len(body) < 3 or body[0] != axis.header or body[1] != separator:
+        errors.append(f"{axis.section}小节必须写“- 无”，或是表头为“{axis.header}”且至少一行的表格")
+        return []
+    columns = table_cells(axis.header)
+    refs = set(plan.labels) | {item.id for item in plan.items}
+    rows: List[Dict[str, str]] = []
+    for index, line in enumerate(body[2:], start=1):
+        cells = table_cells(line)
+        if len(cells) != len(columns):
+            errors.append(f"{axis.section}小节的行必须有 {len(columns)} 列：{line}")
+            continue
+        row = dict(zip(columns, cells))
+        finding = row["编号"]
+        if finding != f"{axis.prefix}{index}":
+            errors.append(f"{axis.name}编号必须从 {axis.prefix}1 连续递增：{finding}")
+        for column, value in row.items():
+            if not value or PLACEHOLDER_RE.match(value):
+                errors.append(f"{finding} 的“{column}”未填写")
+        if row["级别"] not in LEVELS:
+            errors.append(f"{finding} 的级别只能是 P0、P1、P2、P3：{row['级别']}")
+        if axis.types is not None and row["类型"] not in axis.types:
+            errors.append(f"{axis.section}小节类型只能是 {'、'.join(axis.types)}：{finding} 为 {row['类型']}")
+        if axis.prefix == "G" and row["类型"] == SMELL and row["级别"] in BLOCKING_LEVELS:
+            errors.append(f"代码异味的级别不能高于 P2：{finding}")
+        if axis.prefix == "R":
+            label = row["计划依据"].split("：", 1)[0]
+            if "：" not in row["计划依据"] or label not in refs:
+                errors.append(f"计划依据引用的标签在计划中不存在：{label}")
+        rows.append(row)
+    return rows
+
+
+def check_review(impl: Path, review: Path, impl_fields: Dict[str, str], plan: PlanInfo,
+                 errors: List[str]) -> Dict[str, object]:
+    if not review.is_file():
+        raise UsageError(f"找不到审查文件：{review}")
+    if not REVIEW_NAME_RE.match(review.name):
+        errors.append(f"审查文件名必须为 review.v<n>.md：{review.name}")
+    header, sections = split_review(review.read_text(encoding="utf-8").splitlines(), errors)
+    fields = parse_header(header, errors)
+
+    plan_field = fields.get("计划", "")
+    if plan.name is not None:
+        if plan_field != plan.name:
+            errors.append(f"审查文件的计划必须是本次使用的 {plan.name}")
+    elif not NO_PLAN_RE.match(plan_field):
+        errors.append("计划不可用时，审查文件的计划必须写“无计划可对照：<原因>”")
+    if fields.get("实现") != impl.name:
+        errors.append(f"审查文件的实现必须是 {impl.name}")
+    if fields.get("分支") != impl_fields.get("分支"):
+        errors.append("审查文件的分支必须与实现文件一致")
+    if fields.get("Commit") != impl_fields.get("Commit"):
+        errors.append("审查文件的 Commit 必须与实现文件一致")
+    if not BASELINE_RE.match(fields.get("基准", "")):
+        errors.append("基准格式必须为“<remote>/<base-ref>（<merge-base sha>；来源：项目仓库资源 / 远端默认分支）”")
+
+    check_sources(sections.get("规范来源", []), errors)
+    findings: Dict[str, List[Dict[str, str]]] = {}
+    for axis in AXES:
+        body = sections.get(axis.section, [])
+        if axis.prefix == "R" and plan.name is None:
+            if len(body) != 1 or not NO_PLAN_RE.match(body[0][2:] if body[0].startswith("- ") else ""):
+                errors.append("没有计划时，计划小节只能是“- 无计划可对照：<原因>”")
+            findings["R"] = []
+            continue
+        findings[axis.prefix] = check_table(axis, body, plan, errors)
+
+    blocking = [row for axis in AXES for row in findings[axis.prefix] if row["级别"] in BLOCKING_LEVELS]
+    conclusion = fields.get("结论", "")
+    if blocking and conclusion != "有阻塞问题":
+        errors.append("存在 P0 或 P1 时，结论必须为“有阻塞问题”")
+    if not blocking and conclusion != "无阻塞问题":
+        errors.append("不存在 P0 或 P1 时，结论必须为“无阻塞问题”")
+
+    return {
+        "review": review.name,
+        "plan": plan_field,
+        "impl": impl.name,
+        "branch": fields.get("分支"),
+        "commit": fields.get("Commit"),
+        "conclusion": conclusion,
+        "counts": {prefix: len(rows) for prefix, rows in findings.items()},
+        "blocking": [row["编号"] for row in blocking],
+        "findings": findings,
+    }
+
+
+def most_severe(rows: List[Dict[str, str]]) -> Optional[Dict[str, str]]:
+    if not rows:
+        return None
+    return min(rows, key=lambda row: (LEVELS.index(row["级别"]), int(row["编号"][1:])))
+
+
+def render_summary(result: Dict[str, object]) -> str:
+    findings = result["findings"]
+    lines = [
+        f"## Issue Review：{result['review']}",
+        "",
+        f"- 审查：{result['review']}",
+        f"- 计划：{result['plan']}",
+        f"- 实现：{result['impl']}",
+        f"- 分支：{result['branch']}",
+        f"- Commit：{result['commit']}",
+        f"- 结论：{result['conclusion']}",
+    ]
+    for axis in AXES:
+        rows = findings[axis.prefix]
+        top = most_severe(rows)
+        worst = f"{top['编号']}（{top['级别']}）：{top[axis.text_column]}" if top else "无"
+        lines.append(f"- {axis.name}方向：{len(rows)} 项，最严重：{worst}")
+    lines += ["", "### 阻塞问题", ""]
+    blocking = [
+        f"- {row['编号']}（{row['级别']}）：{row['位置']}：{row[axis.text_column]}"
+        for axis in AXES
+        for row in findings[axis.prefix]
+        if row["级别"] in BLOCKING_LEVELS
+    ]
+    lines += blocking or ["- 无"]
+    return "\n".join(lines) + "\n"
+
+
 def main(argv: Optional[List[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="Issue Review 的准入检查")
+    parser = argparse.ArgumentParser(description="Issue Review 的准入检查、审查文件校验和总结评论生成")
     sub = parser.add_subparsers(dest="command", required=True)
     items = sub.add_parser("items", help="准入检查并输出审查目标和计划引用")
     items.add_argument("impl", type=Path)
     items.add_argument("--plan", type=Path)
     items.add_argument("--issue", required=True)
+    check = sub.add_parser("check", help="校验审查文件并生成总结评论")
+    check.add_argument("impl", type=Path)
+    check.add_argument("review", type=Path)
+    check.add_argument("--plan", type=Path)
+    check.add_argument("--issue", required=True)
+    check.add_argument("--summary-out", type=Path, required=True)
     args = parser.parse_args(argv)
 
     errors: List[str] = []
     try:
         fields = load_impl(args.impl, errors)
         plan = load_plan(args.plan, fields.get("计划", ""), args.issue)
-        result: Dict[str, object] = admission_json(args.impl, fields, plan)
+        if args.command == "items":
+            result: Dict[str, object] = admission_json(args.impl, fields, plan)
+        else:
+            result = {}
+            if not errors:
+                result = check_review(args.impl, args.review, fields, plan, errors)
+            if not errors:
+                args.summary_out.write_text(render_summary(result), encoding="utf-8")
+                result.pop("findings")
+                result["summary"] = str(args.summary_out)
     except (UsageError, OSError, UnicodeDecodeError) as exc:
         print(f"错误：{exc}", file=sys.stderr)
         return 2
