@@ -50,6 +50,7 @@ NO_SOURCE = "- 无（使用代码异味基线）"
 LEVELS = ["P0", "P1", "P2", "P3"]
 BLOCKING_LEVELS = {"P0", "P1"}
 SMELL = "代码异味"
+SEPARATOR_CELL_RE = re.compile(r"^:?-+:?$")
 
 
 @dataclass
@@ -245,11 +246,24 @@ def check_table(axis: Axis, body: List[str], plan: PlanInfo,
                 errors: List[str]) -> List[Dict[str, str]]:
     if body == ["- 无"]:
         return []
-    separator = "| " + " | ".join(["---"] * len(table_cells(axis.header))) + " |"
-    if len(body) < 3 or body[0] != axis.header or body[1] != separator:
+    columns = table_cells(axis.header)
+    if len(body) < 2:
         errors.append(f"{axis.section}小节必须写“- 无”，或是表头为“{axis.header}”且至少一行的表格")
         return []
-    columns = table_cells(axis.header)
+    header = table_cells(body[0])
+    if header != columns:
+        actual = "、".join(header) if header else "空"
+        errors.append(f"{axis.section}小节表头必须为 {'、'.join(columns)}，实际为 {actual}")
+        return []
+    separator = table_cells(body[1])
+    if len(separator) != len(columns):
+        errors.append(
+            f"{axis.section}小节表头下一行必须是 {len(columns)} 列的分隔行，实际为 {len(separator)} 列"
+        )
+        return []
+    if any(not SEPARATOR_CELL_RE.fullmatch(cell) for cell in separator):
+        errors.append(f"{axis.section}小节表头下一行必须是 {len(columns)} 列的分隔行")
+        return []
     refs = set(plan.labels) | {item.id for item in plan.items}
     rows: List[Dict[str, str]] = []
     for index, line in enumerate(body[2:], start=1):
@@ -356,6 +370,9 @@ def render_summary(result: Dict[str, object]) -> str:
     ]
     for axis in AXES:
         rows = findings[axis.prefix]
+        if axis.prefix == "R" and NO_PLAN_RE.match(str(result["plan"])):
+            lines.append(f"- {axis.name}方向：未审查（{result['plan']}）")
+            continue
         top = most_severe(rows)
         worst = f"{top['编号']}（{top['级别']}）：{top[axis.text_column]}" if top else "无"
         lines.append(f"- {axis.name}方向：{len(rows)} 项，最严重：{worst}")

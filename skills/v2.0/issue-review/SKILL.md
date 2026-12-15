@@ -47,7 +47,7 @@ python3 <skill-dir>/scripts/validate_review.py items \
 
 脚本只检查实现文件：文件名为 `impl.v<n>.md`，头部 `计划`、`远端`、`分支`、`Commit` 已填写，`Commit` 是 7 到 40 位小写十六进制。计划的确认状态、待确认项、验收项类型、实现分支名和实现结论都不影响准入。
 
-通过时输出 JSON，包含实现文件的远端、分支、Commit，以及计划中可引用的标签 `labels` 和验收项编号 `items`（`V<k>`）。计划不可用时 `plan` 为 `null`，`plan_error` 写原因，计划方向写“无计划可对照：<plan_error>”，缺陷和规范方向照常审查。
+通过时输出 JSON，包含实现文件的远端、分支、Commit，以及计划中可引用的标签 `labels` 和验收项编号 `items`（`V<k>`）。计划不可用时 `plan` 为 `null`，`plan_error` 写原因，审查文件的计划小节写“无计划可对照：<plan_error>”，总结评论的计划方向写“未审查（无计划可对照：<plan_error>）”，缺陷和规范方向照常审查。
 
 准入失败时停止，不生成审查文件，不发布评论。
 

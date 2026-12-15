@@ -210,7 +210,7 @@ class ValidateReviewTest(unittest.TestCase):
         result, summary = self.assert_check_ok(review, with_plan=False)
         self.assertEqual(result["counts"]["R"], 0)
         self.assertIn(f"- 计划：{NO_PLAN}\n", summary)
-        self.assertIn("- 计划方向：0 项，最严重：无\n", summary)
+        self.assertIn(f"- 计划方向：未审查（{NO_PLAN}）\n", summary)
 
     def test_check_rejects_plan_rows_without_plan(self) -> None:
         review = replace(REVIEW, "- 计划：plan.v2.md", f"- 计划：{NO_PLAN}")
@@ -275,6 +275,29 @@ class ValidateReviewTest(unittest.TestCase):
         self.assert_check_fails(
             replace(REVIEW, "| 空结果导出返回 500 | 先写表头，再遍历 rows |", "| 先写表头，再遍历 rows |"),
             "必须有 6 列",
+        )
+
+    def test_check_accepts_header_variants(self) -> None:
+        header = "| 编号 | 级别 | 位置 | 触发场景 | 影响 | 修复建议 |\n| --- | --- | --- | --- | --- | --- |"
+        for variant in [
+            "| 编号 | 级别 | 位置 | 触发场景 | 影响 | 修复建议 |  \n| --- | --- | --- | --- | --- | --- | ",
+            "|编号|级别|位置|触发场景|影响|修复建议|\n|---|---|---|---|---|---|",
+            "| 编号 | 级别 | 位置 | 触发场景 | 影响 | 修复建议 |\n| :--- | :---: | ---: | --- | :-- | --- |",
+            "|编号|级别|位置|触发场景|影响|修复建议|\n|:---|:---:|---:|---|:--|---|",
+        ]:
+            self.assert_check_ok(replace(REVIEW, header, variant))
+
+    def test_check_rejects_wrong_header_names(self) -> None:
+        code, _, stderr, summary = self.run_script("check", review=replace(REVIEW, "| 触发场景 |", "| 场景 |"))
+        self.assertEqual(code, 1, stderr)
+        self.assertIn("缺陷小节表头必须为 编号、级别、位置、触发场景、影响、修复建议", stderr)
+        self.assertIn("实际为 编号、级别、位置、场景、影响、修复建议", stderr)
+        self.assertFalse(summary.exists())
+
+    def test_check_rejects_bad_separator(self) -> None:
+        self.assert_check_fails(
+            replace(REVIEW, "| --- | --- | --- | --- | --- | --- |", "| --- | --- | --- | --- | --- |"),
+            "缺陷小节表头下一行必须是 6 列的分隔行",
         )
 
     def test_check_accepts_angle_brackets_in_code(self) -> None:
