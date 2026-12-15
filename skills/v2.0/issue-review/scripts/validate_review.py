@@ -1,14 +1,11 @@
 #!/usr/bin/env python3
-"""Issue Review 的准入检查、审查文件校验和总结评论生成。
+"""Issue Review 的审查文件校验和总结评论生成。
 
 用法：
-  python3 validate_review.py items <impl.v<n>.md> [--plan <plan.v<k>.md>] --issue <issue_no>
   python3 validate_review.py check <impl.v<n>.md> <review.v<n>.md> [--plan <plan.v<k>.md>] \
       --issue <issue_no> --summary-out <summary.md>
 
-items：检查实现文件能否进入审查，输出审查目标和计划中可引用的标签与验收项编号。
-计划不可用时只跳过计划方向，不影响准入。
-check：先做同样的准入检查，再校验审查文件并生成总结评论。
+check：读取实现文件和其绑定的计划，校验审查文件并生成总结评论。
 
 退出码：0 通过；1 校验失败；2 参数或文件错误。
 """
@@ -44,7 +41,6 @@ STANDARD_HEADER = "| 编号 | 级别 | 类型 | 位置 | 依据 | 问题 | 修�
 BASELINE_RE = re.compile(
     r"^(?P<remote>[^/\s]+)/(?P<ref>\S+)（[0-9a-f]{7,40}；来源：(项目仓库资源|远端默认分支)）$"
 )
-NO_PLAN_RE = re.compile(r"^无计划可对照：.+$")
 SOURCE_RE = re.compile(r"^- `(?P<path>[^`]+)`$")
 NO_SOURCE = "- 无（使用代码异味基线）"
 LEVELS = ["P0", "P1", "P2", "P3"]
@@ -175,17 +171,12 @@ def load_plan(path: Optional[Path], impl_plan: str, issue: str) -> PlanInfo:
     return PlanInfo(path.name, None, labels, verification_items(verification))
 
 
-def admission_json(impl: Path, fields: Dict[str, str], plan: PlanInfo) -> Dict[str, object]:
-    return {
-        "impl": impl.name,
-        "plan": plan.name,
-        "plan_error": plan.error,
-        "remote": fields.get("远端"),
-        "branch": fields.get("分支"),
-        "commit": fields.get("Commit"),
-        "labels": plan.labels,
-        "items": [item.__dict__ for item in plan.items],
-    }
+def resolve_plan_path(impl: Path, impl_plan: str, explicit_plan: Optional[Path]) -> Optional[Path]:
+    if explicit_plan is not None:
+        return explicit_plan
+    if not impl_plan:
+        return None
+    return impl.parent / impl_plan
 
 
 def table_cells(line: str) -> List[str]:
@@ -302,11 +293,8 @@ def check_review(impl: Path, review: Path, impl_fields: Dict[str, str], plan: Pl
     fields = parse_header(header, errors)
 
     plan_field = fields.get("计划", "")
-    if plan.name is not None:
-        if plan_field != plan.name:
-            errors.append(f"审查文件的计划必须是本次使用的 {plan.name}")
-    elif not NO_PLAN_RE.match(plan_field):
-        errors.append("计划不可用时，审查文件的计划必须写“无计划可对照：<原因>”")
+    if plan.name is not None and plan_field != plan.name:
+        errors.append(f"审查文件的计划必须是本次使用的 {plan.name}")
     if fields.get("实现") != impl.name:
         errors.append(f"审查文件的实现必须是 {impl.name}")
     if fields.get("分支") != impl_fields.get("分支"):
@@ -323,11 +311,6 @@ def check_review(impl: Path, review: Path, impl_fields: Dict[str, str], plan: Pl
     findings: Dict[str, List[Dict[str, str]]] = {}
     for axis in AXES:
         body = sections.get(axis.section, [])
-        if axis.prefix == "R" and plan.name is None:
-            if len(body) != 1 or not NO_PLAN_RE.match(body[0][2:] if body[0].startswith("- ") else ""):
-                errors.append("没有计划时，计划小节只能是“- 无计划可对照：<原因>”")
-            findings["R"] = []
-            continue
         findings[axis.prefix] = check_table(axis, body, plan, errors)
 
     blocking = [row for axis in AXES for row in findings[axis.prefix] if row["级别"] in BLOCKING_LEVELS]
@@ -370,9 +353,6 @@ def render_summary(result: Dict[str, object]) -> str:
     ]
     for axis in AXES:
         rows = findings[axis.prefix]
-        if axis.prefix == "R" and NO_PLAN_RE.match(str(result["plan"])):
-            lines.append(f"- {axis.name}方向：未审查（{result['plan']}）")
-            continue
         top = most_severe(rows)
         worst = f"{top['编号']}（{top['级别']}）：{top[axis.text_column]}" if top else "无"
         lines.append(f"- {axis.name}方向：{len(rows)} 项，最严重：{worst}")
@@ -388,12 +368,8 @@ def render_summary(result: Dict[str, object]) -> str:
 
 
 def main(argv: Optional[List[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="Issue Review 的准入检查、审查文件校验和总结评论生成")
+    parser = argparse.ArgumentParser(description="Issue Review 的审查文件校验和总结评论生成")
     sub = parser.add_subparsers(dest="command", required=True)
-    items = sub.add_parser("items", help="准入检查并输出审查目标和计划引用")
-    items.add_argument("impl", type=Path)
-    items.add_argument("--plan", type=Path)
-    items.add_argument("--issue", required=True)
     check = sub.add_parser("check", help="校验审查文件并生成总结评论")
     check.add_argument("impl", type=Path)
     check.add_argument("review", type=Path)
@@ -405,17 +381,17 @@ def main(argv: Optional[List[str]] = None) -> int:
     errors: List[str] = []
     try:
         fields = load_impl(args.impl, errors)
-        plan = load_plan(args.plan, fields.get("计划", ""), args.issue)
-        if args.command == "items":
-            result: Dict[str, object] = admission_json(args.impl, fields, plan)
-        else:
-            result = {}
-            if not errors:
-                result = check_review(args.impl, args.review, fields, plan, errors)
-            if not errors:
-                args.summary_out.write_text(render_summary(result), encoding="utf-8")
-                result.pop("findings")
-                result["summary"] = str(args.summary_out)
+        plan_path = resolve_plan_path(args.impl, fields.get("计划", ""), args.plan)
+        plan = load_plan(plan_path, fields.get("计划", ""), args.issue)
+        if plan.error:
+            errors.append(plan.error)
+        result: Dict[str, object] = {}
+        if not errors:
+            result = check_review(args.impl, args.review, fields, plan, errors)
+        if not errors:
+            args.summary_out.write_text(render_summary(result), encoding="utf-8")
+            result.pop("findings")
+            result["summary"] = str(args.summary_out)
     except (UsageError, OSError, UnicodeDecodeError) as exc:
         print(f"错误：{exc}", file=sys.stderr)
         return 2

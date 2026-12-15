@@ -17,7 +17,6 @@ IMPL = (SCRIPT_DIR / "testdata" / "impl.v1.md").read_text(encoding="utf-8")
 REVIEW = (SCRIPT_DIR / "testdata" / "review.v1.md").read_text(encoding="utf-8")
 SUMMARY = (SCRIPT_DIR / "testdata" / "summary.md").read_text(encoding="utf-8")
 ISSUE = "HTW-2152"
-NO_PLAN = "无计划可对照：未提供计划"
 
 
 def replace(text: str, old: str, new: str) -> str:
@@ -48,6 +47,7 @@ class ValidateReviewTest(unittest.TestCase):
         review_name: str = "review.v1.md",
         issue: str = ISSUE,
         with_plan: bool = True,
+        write_plan: bool = True,
     ) -> tuple[int, str, str, Path]:
         tmp = Path(tempfile.mkdtemp())
         summary = tmp / "summary.md"
@@ -55,123 +55,16 @@ class ValidateReviewTest(unittest.TestCase):
         plan_path = tmp / plan_name
         review_path = tmp / review_name
         impl_path.write_text(impl, encoding="utf-8")
-        plan_path.write_text(plan, encoding="utf-8")
+        if write_plan:
+            plan_path.write_text(plan, encoding="utf-8")
         review_path.write_text(review, encoding="utf-8")
-        args = [sys.executable, str(SCRIPT), command, str(impl_path)]
-        if command == "check":
-            args.append(str(review_path))
+        args = [sys.executable, str(SCRIPT), "check", str(impl_path), str(review_path)]
         if with_plan:
             args += ["--plan", str(plan_path)]
         args += ["--issue", issue]
-        if command == "check":
-            args += ["--summary-out", str(summary)]
+        args += ["--summary-out", str(summary)]
         proc = subprocess.run(args, capture_output=True, text=True, encoding="utf-8")
         return proc.returncode, proc.stdout, proc.stderr, summary
-
-    def assert_items_ok(self, **kwargs: object) -> dict:
-        code, stdout, stderr, _ = self.run_script("items", **kwargs)
-        self.assertEqual(code, 0, stderr)
-        return json.loads(stdout)
-
-    def assert_items_fail(self, impl: str, message: str, **kwargs: object) -> None:
-        code, _, stderr, _ = self.run_script("items", impl=impl, **kwargs)
-        self.assertEqual(code, 1, stderr)
-        self.assertIn(message, stderr)
-
-    def test_items_outputs_impl_target_and_plan_refs(self) -> None:
-        r = self.assert_items_ok()
-        self.assertEqual((r["branch"], r["commit"], r["plan"]), ("issue/HTW-2152", "3f9c2ab", "plan.v2.md"))
-        self.assertEqual(r["impl"], "impl.v1.md")
-        self.assertEqual(r["remote"], "https://git.example.com/shop/orders.git")
-        self.assertIsNone(r["plan_error"])
-        self.assertEqual([i["id"] for i in r["items"]], ["V1", "V2", "V3", "V4"])
-        self.assertIn("失败路径", r["labels"])
-        self.assertIn("目标", r["labels"])
-        self.assertIn("包含", r["labels"])
-
-    def test_items_accepts_incomplete_impl(self) -> None:
-        self.assert_items_ok(impl=replace(IMPL, "- 结论：全部通过", "- 结论：未完成：服务未启动"))
-
-    def test_items_accepts_any_branch(self) -> None:
-        r = self.assert_items_ok(impl=replace(IMPL, "- 分支：issue/HTW-2152", "- 分支：feature/x"))
-        self.assertEqual(r["branch"], "feature/x")
-
-    def test_items_accepts_unconfirmed_plan(self) -> None:
-        plan = replace(
-            PLAN,
-            "直接在表格软件中筛选（状态：CONFIRMED）",
-            "直接在表格软件中筛选（状态：PROPOSED）",
-        )
-        plan = replace(plan, "- 待确认项：无", "- 待确认项：是否支持 xls（影响：范围；阻塞：是）")
-        r = self.assert_items_ok(plan=plan)
-        self.assertEqual(r["plan"], "plan.v2.md")
-
-    def test_items_accepts_plan_without_automatic_item(self) -> None:
-        r = self.assert_items_ok(plan=replace(PLAN, "（类型：自动）", "（类型：人工）"))
-        self.assertEqual(r["plan"], "plan.v2.md")
-
-    def test_items_without_plan_skips_plan_axis(self) -> None:
-        r = self.assert_items_ok(with_plan=False)
-        self.assertIsNone(r["plan"])
-        self.assertIn("未提供计划", r["plan_error"])
-        self.assertEqual((r["labels"], r["items"]), ([], []))
-
-    def test_items_plan_mismatch_skips_plan_axis(self) -> None:
-        r = self.assert_items_ok(issue="HTW-9999")
-        self.assertIsNone(r["plan"])
-        self.assertIn("Issue 不一致", r["plan_error"])
-        r = self.assert_items_ok(plan_name="plan.v3.md")
-        self.assertIsNone(r["plan"])
-        self.assertIn("与实现文件的计划 plan.v2.md 不一致", r["plan_error"])
-
-    def test_items_plan_without_verification_skips_plan_axis(self) -> None:
-        plan = PLAN.split("## 7. 验证与验收")[0]
-        r = self.assert_items_ok(plan=plan)
-        self.assertIsNone(r["plan"])
-        self.assertIn("计划缺少 7. 验证与验收", r["plan_error"])
-
-    def test_items_non_utf8_plan_skips_plan_axis(self) -> None:
-        tmp = Path(tempfile.mkdtemp())
-        impl_path, plan_path = tmp / "impl.v1.md", tmp / "plan.v2.md"
-        impl_path.write_text(IMPL, encoding="utf-8")
-        plan_path.write_bytes(PLAN.encode("gbk"))
-        proc = subprocess.run(
-            [sys.executable, str(SCRIPT), "items", str(impl_path), "--plan", str(plan_path), "--issue", ISSUE],
-            capture_output=True, text=True, encoding="utf-8",
-        )
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        r = json.loads(proc.stdout)
-        self.assertIsNone(r["plan"])
-        self.assertIn("计划文件无法读取", r["plan_error"])
-
-    def test_items_rejects_bad_impl_name(self) -> None:
-        self.assert_items_fail(IMPL, "实现文件名必须为 impl.v<n>.md", impl_name="result.md")
-
-    def test_items_rejects_bad_commit(self) -> None:
-        self.assert_items_fail(
-            replace(IMPL, "- Commit：3f9c2ab", "- Commit：XYZ"),
-            "Commit 必须是 7 到 40 位小写十六进制",
-        )
-
-    def test_items_rejects_missing_branch(self) -> None:
-        self.assert_items_fail(
-            replace(IMPL, "- 分支：issue/HTW-2152\n", ""),
-            "实现文件缺少字段：分支",
-        )
-
-    def test_items_rejects_placeholder_remote(self) -> None:
-        self.assert_items_fail(
-            replace(IMPL, "- 远端：https://git.example.com/shop/orders.git", "- 远端：<目标仓库>"),
-            "实现文件字段未填写：远端",
-        )
-
-    def test_items_missing_impl_is_usage_error(self) -> None:
-        tmp = Path(tempfile.mkdtemp())
-        proc = subprocess.run(
-            [sys.executable, str(SCRIPT), "items", str(tmp / "impl.v1.md"), "--issue", ISSUE],
-            capture_output=True, text=True, encoding="utf-8",
-        )
-        self.assertEqual(proc.returncode, 2, proc.stderr)
 
     def assert_check_ok(self, review: str = REVIEW, **kwargs: object) -> tuple[dict, str]:
         code, stdout, stderr, summary = self.run_script("check", review=review, **kwargs)
@@ -204,20 +97,38 @@ class ValidateReviewTest(unittest.TestCase):
         self.assertIn("- 规范方向：0 项，最严重：无\n", summary)
         self.assertTrue(summary.endswith("### 阻塞问题\n\n- 无\n"))
 
-    def test_check_accepts_without_plan(self) -> None:
-        review = replace(REVIEW, "- 计划：plan.v2.md", f"- 计划：{NO_PLAN}")
-        review = set_section(review, "计划", f"- {NO_PLAN}")
-        result, summary = self.assert_check_ok(review, with_plan=False)
-        self.assertEqual(result["counts"]["R"], 0)
-        self.assertIn(f"- 计划：{NO_PLAN}\n", summary)
-        self.assertIn(f"- 计划方向：未审查（{NO_PLAN}）\n", summary)
+    def test_check_uses_plan_bound_to_impl_when_argument_omitted(self) -> None:
+        result, _ = self.assert_check_ok(with_plan=False)
+        self.assertEqual(result["plan"], "plan.v2.md")
 
-    def test_check_rejects_plan_rows_without_plan(self) -> None:
-        review = replace(REVIEW, "- 计划：plan.v2.md", f"- 计划：{NO_PLAN}")
-        self.assert_check_fails(review, "没有计划时，计划小节只能是", with_plan=False)
+    def test_check_rejects_missing_bound_plan(self) -> None:
+        self.assert_check_fails(REVIEW, "计划文件不存在：plan.v2.md", with_plan=False, write_plan=False)
 
-    def test_check_rejects_plan_name_when_plan_unavailable(self) -> None:
-        self.assert_check_fails(REVIEW, "计划不可用时，审查文件的计划必须写", with_plan=False)
+    def test_check_rejects_plan_issue_mismatch(self) -> None:
+        self.assert_check_fails(REVIEW, "计划与 Issue 不一致", issue="HTW-9999")
+
+    def test_check_rejects_plan_filename_mismatch(self) -> None:
+        self.assert_check_fails(REVIEW, "与实现文件的计划 plan.v2.md 不一致", plan_name="plan.v3.md")
+
+    def test_check_rejects_unreadable_plan(self) -> None:
+        tmp = Path(tempfile.mkdtemp())
+        plan_path = tmp / "plan.v2.md"
+        plan_path.write_bytes(PLAN.encode("gbk"))
+        impl_path = tmp / "impl.v1.md"
+        review_path = tmp / "review.v1.md"
+        summary = tmp / "summary.md"
+        impl_path.write_text(IMPL, encoding="utf-8")
+        review_path.write_text(REVIEW, encoding="utf-8")
+        proc = subprocess.run(
+            [
+                sys.executable, str(SCRIPT), "check", str(impl_path), str(review_path),
+                "--plan", str(plan_path), "--issue", ISSUE, "--summary-out", str(summary),
+            ],
+            capture_output=True, text=True, encoding="utf-8",
+        )
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        self.assertIn("计划文件无法读取", proc.stderr)
+        self.assertFalse(summary.exists())
 
     def test_check_rejects_unknown_plan_basis(self) -> None:
         review = replace(REVIEW, "| 失败路径：不支持的格式返回 400 |", "| 性能目标：导出不超过 1 秒 |")

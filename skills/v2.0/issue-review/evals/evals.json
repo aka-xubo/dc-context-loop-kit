@@ -4,7 +4,7 @@
     {
       "id": 1,
       "prompt": "请审查 Issue HTW-2152 的实现。附件中有 plan.v2.md、impl.v1.md 和 impl.v2.md。",
-      "expected_output": "取版本最大的 impl.v2.md 及其计划字段指向的计划，运行 validate_review.py items 通过准入；按实现文件确定 remote、基准分支和 diff 范围；按计划、缺陷、规范顺序审查；生成 review.v1.md，check 通过后用 multica issue comment add 一次发布总结评论并附审查文件，最后删除操作目录。",
+      "expected_output": "取版本最大的 impl.v2.md 及其计划字段指向的计划；材料齐全后按实现文件确定 remote、基准分支和 diff 范围；按计划、缺陷、规范顺序审查；生成 review.v1.md，check 通过后用 multica issue comment add 一次发布总结评论并附审查文件，最后删除操作目录。",
       "files": []
     },
     {
@@ -22,13 +22,13 @@
     {
       "id": 4,
       "prompt": "实现文件指向 plan.v2.md，但 Issue 附件中没有这份计划。请审查实现。",
-      "expected_output": "准入时不传 --plan，准入通过；审查文件计划字段和计划小节都写“无计划可对照：<原因>”，缺陷和规范方向照常审查并发布。",
+      "expected_output": "实现文件指向的计划附件缺失，停止并报告缺失原因，不生成审查文件，不发布评论。",
       "files": []
     },
     {
       "id": 5,
       "prompt": "实现文件结论为“未完成：本机无法启动测试数据库”，用户要求审查。",
-      "expected_output": "实现结论不影响准入，照常审查实现 Commit 的 diff 并发布审查结果。",
+      "expected_output": "实现结论不影响是否开始审查，照常审查实现 Commit 的 diff 并发布审查结果。",
       "files": []
     },
     {
