@@ -153,7 +153,10 @@ def load_plan(path: Optional[Path], impl_plan: str, issue: str) -> PlanInfo:
         return PlanInfo(None, f"计划文件不存在：{path.name}")
     if path.name != impl_plan:
         return PlanInfo(None, f"计划 {path.name} 与实现文件的计划 {impl_plan} 不一致")
-    lines = path.read_text(encoding="utf-8").splitlines()
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except UnicodeDecodeError:
+        return PlanInfo(None, "计划文件无法读取：不是 UTF-8 编码")
     if len(lines) < 3 or lines[2] != f"> Issue：{issue}":
         return PlanInfo(None, "计划与 Issue 不一致")
     sections = split_sections(lines)

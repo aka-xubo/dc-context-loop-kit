@@ -130,6 +130,20 @@ class ValidateReviewTest(unittest.TestCase):
         self.assertIsNone(r["plan"])
         self.assertIn("计划缺少 7. 验证与验收", r["plan_error"])
 
+    def test_items_non_utf8_plan_skips_plan_axis(self) -> None:
+        tmp = Path(tempfile.mkdtemp())
+        impl_path, plan_path = tmp / "impl.v1.md", tmp / "plan.v2.md"
+        impl_path.write_text(IMPL, encoding="utf-8")
+        plan_path.write_bytes(PLAN.encode("gbk"))
+        proc = subprocess.run(
+            [sys.executable, str(SCRIPT), "items", str(impl_path), "--plan", str(plan_path), "--issue", ISSUE],
+            capture_output=True, text=True, encoding="utf-8",
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        r = json.loads(proc.stdout)
+        self.assertIsNone(r["plan"])
+        self.assertIn("计划文件无法读取", r["plan_error"])
+
     def test_items_rejects_bad_impl_name(self) -> None:
         self.assert_items_fail(IMPL, "实现文件名必须为 impl.v<n>.md", impl_name="result.md")
 
