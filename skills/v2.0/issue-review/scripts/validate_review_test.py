@@ -292,6 +292,21 @@ class ValidateReviewTest(unittest.TestCase):
             "基准格式必须为",
         )
 
+    def test_check_rejects_placeholder_baseline(self) -> None:
+        self.assert_check_fails(
+            replace(REVIEW, "- 基准：origin/main（", "- 基准：<remote>/<base-ref>（"),
+            "基准未填写",
+        )
+
+    def test_check_accepts_angle_brackets_inside_baseline_ref(self) -> None:
+        self.assert_check_ok(replace(REVIEW, "- 基准：origin/main（", "- 基准：origin/feature<x>（"))
+
+    def test_check_rejects_placeholder_standard_source(self) -> None:
+        self.assert_check_fails(
+            replace(REVIEW, "- `AGENTS.md`", "- `<规范文件路径>`"),
+            "规范来源未填写",
+        )
+
     def test_check_accepts_default_branch_baseline(self) -> None:
         self.assert_check_ok(replace(REVIEW, "来源：项目仓库资源", "来源：远端默认分支"))
 

@@ -41,9 +41,11 @@ REVIEW_SECTIONS = ["规范来源", "计划", "缺陷", "规范"]
 PLAN_HEADER = "| 编号 | 级别 | 类型 | 位置 | 计划依据 | 问题 | 修复建议 |"
 DEFECT_HEADER = "| 编号 | 级别 | 位置 | 触发场景 | 影响 | 修复建议 |"
 STANDARD_HEADER = "| 编号 | 级别 | 类型 | 位置 | 依据 | 问题 | 修复建议 |"
-BASELINE_RE = re.compile(r"^\S+/\S+（[0-9a-f]{7,40}；来源：(项目仓库资源|远端默认分支)）$")
+BASELINE_RE = re.compile(
+    r"^(?P<remote>[^/\s]+)/(?P<ref>\S+)（[0-9a-f]{7,40}；来源：(项目仓库资源|远端默认分支)）$"
+)
 NO_PLAN_RE = re.compile(r"^无计划可对照：.+$")
-SOURCE_RE = re.compile(r"^- `[^`]+`$")
+SOURCE_RE = re.compile(r"^- `(?P<path>[^`]+)`$")
 NO_SOURCE = "- 无（使用代码异味基线）"
 LEVELS = ["P0", "P1", "P2", "P3"]
 BLOCKING_LEVELS = {"P0", "P1"}
@@ -229,6 +231,11 @@ def check_sources(body: List[str], errors: List[str]) -> None:
         return
     if not body or any(not SOURCE_RE.match(line) for line in body):
         errors.append(f"规范来源每行必须是“- `<规范文件路径>`”，没有规范文件时写“{NO_SOURCE}”")
+        return
+    for line in body:
+        path = SOURCE_RE.match(line).group("path")
+        if PLACEHOLDER_RE.match(path):
+            errors.append(f"规范来源未填写：{path}")
 
 
 def check_table(axis: Axis, body: List[str], plan: PlanInfo,
@@ -289,8 +296,11 @@ def check_review(impl: Path, review: Path, impl_fields: Dict[str, str], plan: Pl
         errors.append("审查文件的分支必须与实现文件一致")
     if fields.get("Commit") != impl_fields.get("Commit"):
         errors.append("审查文件的 Commit 必须与实现文件一致")
-    if not BASELINE_RE.match(fields.get("基准", "")):
+    baseline = BASELINE_RE.match(fields.get("基准", ""))
+    if not baseline:
         errors.append("基准格式必须为“<remote>/<base-ref>（<merge-base sha>；来源：项目仓库资源 / 远端默认分支）”")
+    elif any(PLACEHOLDER_RE.match(part) for part in (baseline.group("remote"), baseline.group("ref"))):
+        errors.append(f"基准未填写：{baseline.group('remote')}/{baseline.group('ref')}")
 
     check_sources(sections.get("规范来源", []), errors)
     findings: Dict[str, List[Dict[str, str]]] = {}
