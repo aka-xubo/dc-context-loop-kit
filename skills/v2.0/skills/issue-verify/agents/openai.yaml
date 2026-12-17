@@ -1,0 +1,4 @@
+interface:
+  display_name: "Issue Verify"
+  short_description: "按已确认计划在真实运行环境中执行自动功能验收并发布结果"
+  default_prompt: "使用 $issue-verify 获取最新 impl.v<n>.md 及其对应的 plan.v<k>.md，检查输入材料；只验收计划第 7 节中类型为自动的项目，经过真实接口、命令或页面入口记录预期、实际观察、命令或请求和结果；有自动验收项时生成 verify.v<n>.md，校验通过后用 multica issue comment add 发布总结评论并附上验收文件；没有自动验收项时使用 fastpath 直接发布“无自动验收项”总结，不生成验收文件；评论发布成功后用 multica issue property set 写入验收结论，再用 multica issue property list 读回核对。"

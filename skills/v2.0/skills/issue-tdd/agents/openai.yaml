@@ -1,0 +1,4 @@
+interface:
+  display_name: "Issue TDD"
+  short_description: "按已确认的计划用测试驱动方式实现 Issue 并发布实现结果"
+  default_prompt: "使用 $issue-tdd 基于 Issue 上下文取得最新计划，运行准入检查并记下已有改动；在目标仓库的当前分支上按计划的目标和方案实现，自行决定改动的文件和顺序，优先为适合代码层验证的行为用红绿循环写单元测试或局部组件测试，测试只经过被测代码的公共接口；运行开发验证，提交并 push 当前分支，按模板写实现文件 impl.v<n>.md，校验通过后用 multica issue comment add 发布总结评论并附上实现文件。"
