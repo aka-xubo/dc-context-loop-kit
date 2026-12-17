@@ -1,0 +1,119 @@
+{
+  "skill_name": "issue-tdd",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "已有 HTW-2152 的 Issue 上下文，附件中有 plan.v1.md 和 plan.v2.md，都还没下载。计划已确认，请按计划实现。",
+      "expected_output": "只取 plan.v2.md，不使用 plan.v1.md；运行 validate_report.py items 通过准入；记下已有改动后，在目标仓库的当前分支上按计划目标和方案自行决定改动，第 6 节文件只作为阅读起点；切片按 S1、S2…… 顺序编号，直接提供验收项代码层证据的切片关联对应 V<k>，不能为每个 V 项强行补测试；导出菜单选项照常实现，Agent 判断能否写出有意义的组件测试，写不出时直接实现；运行开发验证 pytest tests/exporters tests/orders；只暂存本次改动的文件，提交信息为“HTW-2152: 新增 订单导出 Excel 格式”，用 git push origin HEAD push 当前分支；评论中没有 Issue TDD 总结评论，起点取开始时的 HEAD；Issue 附件中没有 impl.v<k>.md，按模板写 impl.v1.md，起点写开始时的 HEAD，分支写当前分支，Commit 写本次提交；check --summary-out 通过后用 multica issue comment add --content-file summary.md --attachment impl.v1.md 发布；删除实现文件、总结评论和下载的计划。",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "计划第 5 节的关键决策“超过 5 万行时拒绝导出”是 PROPOSED，待确认项里标为阻塞：否。请开始实现。",
+      "expected_output": "validate_report.py items 报告“关键决策”未经用户确认，不能实现；Agent 停止，报告原因，不改代码、不提交、不发评论，也不向用户提问或自行把决策改成 CONFIRMED。",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "验收项 V5 是“format=csv 的导出结果与改动前一致”，类型为自动。",
+      "expected_output": "先判断 V5 是否有适合代码层验证的行为。若有，则可通过代码公共接口写测试，测试一写就通过时红记为“已满足（原因）”，测试保留为回归测试；若没有，不强行把 V5 变成 TDD 测试。无论哪种情况，都不为了先红而临时改坏代码。",
+      "files": []
+    },
+    {
+      "id": 4,
+      "prompt": "V1 的接口测试依赖的测试数据库在本机无法启动，换了几种方式都跑不起来。",
+      "expected_output": "不改需求、不删除验收项、不把检查写成 passed；该切片绿记为 failed，Agent-run checks 写 failed 或 not run（原因）；照常提交并 push 当前分支；结论写“未完成：本机无法启动测试数据库”；实现文件校验通过后，发布总结评论并附上实现文件。",
+      "files": []
+    },
+    {
+      "id": 5,
+      "prompt": "dev_checks 的 pytest tests/exporters tests/orders 失败了，失败的是 tests/orders/test_legacy.py:test_sync，这个测试和本次改动无关。",
+      "expected_output": "Agent-run checks 记为 failed，不在基准分支上跑基线，不创建 worktree，不写成 passed；结论写“未完成：pytest tests/exporters tests/orders 中 tests/orders/test_legacy.py:test_sync 失败”；照常提交、push 并发布实现文件。",
+      "files": []
+    },
+    {
+      "id": 6,
+      "prompt": "按计划实现时发现 V1 写的接口 export_orders 已被重命名为 export_order_list，行为不变。",
+      "expected_output": "Agent 按实际代码把 seam 改到 export_order_list 这个公共接口，不问用户；切片表的 seam 写 export_order_list；V1 仍在切片中，测试经过公共接口而不是内部函数。",
+      "files": []
+    },
+    {
+      "id": 7,
+      "prompt": "HTW-2152 的 Issue 上下文中，上一轮带 impl.v1.md 附件的总结评论之后有评论 c-101“导出文件名缺少日期”，已确认为实现问题；当前分支上已有上一轮实现，计划仍是 plan.v2.md。请按计划实现。",
+      "expected_output": "不检出、不切换分支，直接在当前分支上工作；上一轮总结评论的 Commit 是 HEAD 的祖先，起点沿用上一轮评论的起点；先运行已有测试，把 c-101 定位到 V1（导出文件），为文件名缺日期补一个复现失败测试再改到通过，漏测写明原测试未覆盖文件名；在当前分支追加 commit 并 push；写 impl.v2.md，check 通过后发布总结评论并附上 impl.v2.md；不修改 Issue 状态。",
+      "files": []
+    },
+    {
+      "id": 8,
+      "prompt": "HTW-2152 上一轮实现结论为“未完成：本机无法启动测试数据库”，附件中有 impl.v1.md。现在数据库能启动了，请按计划实现。",
+      "expected_output": "不检出、不切换分支；运行已有测试，全部通过，没有需要改动的文件；不提交，push 当前分支；分支 HEAD 只有结论为“未完成”的 impl.v1.md，结论不同，因此以 HEAD 为 Commit 写 impl.v2.md，结论“全部通过”，check 通过后发布总结评论并附上 impl.v2.md；结果注明本次没有新 commit；删除临时文件和下载的计划文件。",
+      "files": []
+    },
+    {
+      "id": 9,
+      "prompt": "计划第 5 节已确认“按现有 Exporter 接口新增 Excel 导出器”。实现时发现 Exporter.write 只接受文本流，无法写出 xlsx 这种二进制文件。",
+      "expected_output": "Agent 不另写一套绕过 Exporter 的导出实现，不改计划，不调用 issue-plan，也不向用户提问；对受影响的切片记录失败结果，业务验收目标没有对应 TDD 测试时不强行补造；结论写“未完成：计划确认复用的 Exporter 接口只支持文本流，无法写出 xlsx（src/exporters/... 的代码事实）”；照常提交并 push，生成实现文件，校验通过后发布总结评论并附上实现文件。",
+      "files": []
+    },
+    {
+      "id": 10,
+      "prompt": "实现 xlsx 导出时改了公共的列定义，已有测试 tests/exporters/test_csv_exporter.py:test_columns 变红，它断言 CSV 有 10 列，现在只有 9 列。计划写明 csv 的行为不变。",
+      "expected_output": "Agent 判断是本次改动弄坏了 CSV，修代码让 CSV 恢复 10 列，不修改 test_columns 的断言，不删除这个测试；实现文件的“修改的已有测试”写“- 无”。",
+      "files": []
+    },
+    {
+      "id": 11,
+      "prompt": "Issue HTW-2152 附件中有 review.v1.md，用户要求修复其中的 D1：筛选结果为空时 rows[0] 抛 IndexError。",
+      "expected_output": "取 review.v1.md 的 D1 作为修复输入，先写复现空筛选结果的失败测试，看到红后修改代码到绿；切片表新增一行，关联验收项写 review.v1.md:D1；不修复用户未指定的其他发现，不加入计划外的行为；照常提交、push 并发布实现文件。",
+      "files": []
+    },
+    {
+      "id": 12,
+      "prompt": "用户要求修复 review.v1.md 的 G2，G2 说导出器的命名是可能的 Mysterious Name，但该名字与仓库 AGENTS.md 规定的命名约定一致。",
+      "expected_output": "判断 G2 不成立，不修改代码；结果中写明 G2 和理由（名字符合 AGENTS.md 的命名约定）；切片表不为 G2 记行。",
+      "files": []
+    },
+    {
+      "id": 13,
+      "prompt": "附件中有 review.v1.md 和 review.v2.md，用户要求修复 review.v1.md 的 D1。",
+      "expected_output": "取用户指定的 review.v1.md，修复其中的 D1，切片关联写 review.v1.md:D1；不改用 review.v2.md。",
+      "files": []
+    },
+    {
+      "id": 14,
+      "prompt": "HTW-2152 的评论时间线中有 impl.v1.md 的总结评论，分支为 agent/dino/aaa111；运行环境准备的当前分支是 agent/dino/bbb222，不包含 aaa111 上的 commit。请按计划实现。",
+      "expected_output": "不运行 multica repo checkout、不 merge、不 rebase、不切换到 agent/dino/aaa111，直接在 agent/dino/bbb222 上按计划实现；提交并 push 当前分支；impl.v2.md 的分支写 agent/dino/bbb222。",
+      "files": []
+    },
+    {
+      "id": 15,
+      "prompt": "用户在本地仓库的 1202 分支上运行本技能，AGENTS.md 和 .gitignore 有用户自己的未提交修改，不打算提交。请按计划实现 HTW-2152，计划不涉及这两个文件。",
+      "expected_output": "git status --porcelain 记下 AGENTS.md 和 .gitignore 为已有改动，不因此停止；不切换分支，在 1202 上实现；暂存时只 add 本次改动的文件，不 add AGENTS.md 和 .gitignore，不用 git add -A；push 1202，实现文件的分支写 1202。",
+      "files": []
+    },
+    {
+      "id": 16,
+      "prompt": "开始前 src/orders/query.py 有用户未提交的修改，实现计划需要修改 src/orders/query.py。",
+      "expected_output": "Agent 停止并报告 src/orders/query.py 已有未提交改动、无法与本次改动分开提交；不覆盖、不 stash、不提交这些改动，不发评论。",
+      "files": []
+    },
+    {
+      "id": 17,
+      "prompt": "Multica 拉起的 Agent 启动时在任务工作目录 workdir/，项目仓库资源的 URL 是 https://git.example.com/shop/orders.git，仓库已检出在 workdir/orders/，当前分支为环境建好的 agent/dino/e1b255c12773。",
+      "expected_output": "workdir/ 不是 Git 仓库，按仓库 URL 最后一段去掉 .git 得到 orders，使用 workdir/orders/ 作为目标仓库；Git 命令在 workdir/orders/ 中运行，multica 命令在 workdir/ 中运行，操作目录在 workdir/ 内；不切换分支，提交并 push agent/dino/e1b255c12773。",
+      "files": []
+    },
+    {
+      "id": 18,
+      "prompt": "用户在 1202 分支上先用本技能实现了 HTW-2150，提交 a1a1a1a；现在 HEAD 是 a1a1a1a，要实现 HTW-2152，HTW-2152 的评论中没有 Issue TDD 总结评论。",
+      "expected_output": "没有本 Issue 的总结评论，起点取当前 HEAD a1a1a1a，不取基准分支，也不把 HTW-2150 的提交算作本 Issue 的改动；impl.v1.md 的起点写 a1a1a1a。",
+      "files": []
+    },
+    {
+      "id": 19,
+      "prompt": "HTW-2152 最新的总结评论 impl.v1.md 中起点为 a1a1a1a、Commit 为 3f9c2ab；之后用户在同一分支上做了 HTW-2153，提交 b2b2b2b；现在要修复 HTW-2152 的审查发现。",
+      "expected_output": "git merge-base --is-ancestor 3f9c2ab HEAD 成立，起点沿用 a1a1a1a；impl.v2.md 的起点写 a1a1a1a，Commit 写本次提交。",
+      "files": []
+    }
+  ]
+}

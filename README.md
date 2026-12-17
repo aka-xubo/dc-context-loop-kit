@@ -12,13 +12,13 @@ Issue 是协作历史的事实来源。使用完整的 Issue URL、UUID 或 Issu
 
 ### 2. 从总协调器开始
 
-第一次处理、需求或规格设计、实现方案设计、正式验收，以及你明确要求刷新上下文时，从 `dc-context-loop` 开始：
+第一次处理、需求设计、正式验收，以及你明确要求刷新上下文时，从 `dc-context-loop` 开始。规格设计和实现方案设计也由它协调，但在当前上下文有效且没有变化信号时直接复用，不因节点动作本身重新读取：
 
 ```text
 处理 Issue <URL 或 Issue Key>，先读取完整上下文并判断当前应该进入哪个节点。
 ```
 
-它会在关键动作前读取完整评论和必要附件，结合本地材料与当前消息判断当前节点。不要直接跳到实现或验收技能。
+它会按读取门禁决定复用当前上下文或读取完整评论和必要附件，再结合本地材料与当前消息判断当前节点。不要直接跳到实现或验收技能。
 
 ### 3. 按当前节点继续
 
@@ -37,16 +37,16 @@ Issue 是协作历史的事实来源。使用完整的 Issue URL、UUID 或 Issu
 
 核心原则只有三条：
 
-1. 关键动作前先读取该 Issue 的完整上下文，再判断当前节点。
+1. 首次处理、REQ 和正式验收前读取该 Issue 的完整上下文；SPEC/IMPLEMENTATION 默认复用，仅在上下文不足、冲突或显式变化时刷新。
 2. 每一轮只推进一个责任节点，最多发布一个结构化事件；发布结果确定后结束本轮。
 3. `IMPLEMENTATION READY` 只是实现提交已经具备验收条件，不等于验收通过；只有正式验收形成完整 RUN/ART 后，才能得出 `SATISFIED`。
 
 ## 技能包架构
 
-复制或分发时，保持 `.agents/skills/dc-context-loop-kit` 的目录结构不变。技能之间的相对引用依赖这个结构。
+根目录 `skills/` 是本仓库唯一的技能源码目录。每个 `dc-*` 子目录都是一个可独立发现的技能；技能之间通过包内相对关系、脚本自身位置或显式路径参数定位资源，不依赖仓库的绝对路径。
 
 ```text
-dc-context-loop-kit/
+skills/
 ├── dc-context-loop/                 总协调器、路由、事件和共享交付证明工具
 ├── dc-issue-intake/                 Issue、评论和附件的完整读取
 ├── dc-requirement-slicing/          REQ 归类与需求定义
@@ -57,11 +57,27 @@ dc-context-loop-kit/
 └── dc-grilling/                     当前对话中的按需澄清
 ```
 
+安装时由使用者根据 Agent 宿主协议选择 skills 根目录，例如 `.agents/skills/`、`.codex/skills/`、`.claude/skills/` 或其他约定位置，然后将 `skills/` 下的各个 `dc-*` 目录直接平铺到目标根目录：
+
+```text
+<host-skills-root>/
+├── dc-context-loop/
+├── dc-issue-intake/
+├── dc-requirement-slicing/
+├── dc-acceptance-design/
+├── dc-implementation-execution/
+├── dc-acceptance-verification/
+├── dc-acceptance-closure/
+└── dc-grilling/
+```
+
+不要在目标 skills 根目录与 `dc-*` 技能之间增加项目包装层。本仓库自举时可把根 `skills/` 中的技能平铺安装到本地 `.agents/skills/`；该安装入口由使用者维护并被 Git 忽略，不是第二份源码。
+
 ### 总协调器：`dc-context-loop`
 
 `dc-context-loop` 负责 Issue 级上下文恢复、节点判断、交接和事件发布边界。它不是单纯的评论读取器，也不是自动状态机：模型仍要阅读当前 intake 返回的完整原始时间线，区分正式事件、普通讨论、已确认决策、冲突和未决问题。
 
-它统一协调 `dc-issue-intake`，在关键动作前取得新鲜 Context Package；节点技能复用这次上下文，不自行读取 Issue。它不会在同一轮自动从 REQ 跳到 SPEC、从实现跳到验收，也不会因为一个 READY 事件自动开始验收。
+它统一协调 `dc-issue-intake`，在读取门禁命中时取得新鲜 Context Package；否则复用当前有效上下文。节点技能不自行读取 Issue。它不会在同一轮自动从 REQ 跳到 SPEC、从实现跳到验收，也不会因为一个 READY 事件自动开始验收。
 
 ### 节点技能的职责边界
 
@@ -91,7 +107,7 @@ REQ（确认） → SPEC（确认） → IMPLEMENTATION（提交 IMP READY）
 
 ### 0. Intake 与路由
 
-首次处理、进入 REQ/SPEC/实现方案设计、正式验收或用户明确要求刷新时，必须重新读取完整 Issue。若 intake 为 `INCOMPLETE`，不能声称已经恢复完整历史，也不能据此跳过门禁。
+首次处理、进入 REQ、正式验收或用户明确要求刷新时，必须重新读取完整 Issue。进入 SPEC 或 IMPLEMENTATION 时默认复用当前已确认 REQ、SPEC 和有效 Issue context；只有上下文缺失、冲突、关键引用无法确认，或用户明确说明 Issue 已变化时才刷新。若 intake 为 `INCOMPLETE`，不能声称已经恢复完整历史，也不能据此跳过门禁。
 
 模型根据本次完整上下文判断当前唯一节点：
 
@@ -184,14 +200,14 @@ REQ 始终发布当时的完整内容。SPEC 首次建立或需要重建基线�
 
 | 材料 | 权威职责 | 不应替代什么 |
 | --- | --- | --- |
-| Issue 评论时间线 | 保存跨轮协作历史、确认、授权和已发布事件的顺序 | 不能只用本地缓存替代关键动作前的完整 intake |
+| Issue 评论时间线 | 保存跨轮协作历史、确认、授权和已发布事件的顺序 | 不能用本地缓存替代读取门禁命中时的完整 intake；未刷新时也不能声称已检查最新评论 |
 | 结构化 YAML 事件附件 | 保存 REQ、SPEC、IMP、ACC 的机器可解析交付事实 | 不能在 README 里另维护一套字段 Schema |
 | 本地 `docs/交付证明/<REQ-ID>/` | 保存当前 REQ、场景、矩阵、实现计划、测试证据和验收材料，便于本地工作 | 不能把本地文件描述成线上协作事实 |
 | 技能目录中的 `contracts/`、`templates/`、`references/`、`scripts/` | 保存各技能的字段、流程、模板和工具规范 | 不能被根 README 的简化说明覆盖 |
 | Git commit | 固定一次实现实际对应的代码和文件版本 | 不能用当前未提交工作区代表已交付实现 |
 | RUN/ART | 保存本次验收的实际观察和可复核证据 | 不能用测试名、退出码或一句“全部通过”替代 |
 
-事件发布通常由脚本根据结构化 YAML 生成人类摘要和机器附件。README 只解释关系；详细字段、校验规则和发布要求请以 [事件契约](.agents/skills/dc-context-loop-kit/dc-context-loop/references/event-contract.md) 与 [事件 Schema](.agents/skills/dc-context-loop-kit/dc-context-loop/contracts/event.schema.yaml) 为准。
+事件发布通常由脚本根据结构化 YAML 生成人类摘要和机器附件。README 只解释关系；详细字段、校验规则和发布要求请以 [事件契约](skills/dc-context-loop/references/event-contract.md) 与 [事件 Schema](skills/dc-context-loop/contracts/event.schema.yaml) 为准。
 
 ## 常见门禁与处理方式
 
@@ -215,34 +231,40 @@ REQ 始终发布当时的完整内容。SPEC 首次建立或需要重建基线�
 
 先看：
 
-- [技能包目录说明](.agents/skills/dc-context-loop-kit/README.md)
-- [总协调器技能](.agents/skills/dc-context-loop-kit/dc-context-loop/SKILL.md)
-- [Issue Intake](.agents/skills/dc-context-loop-kit/dc-issue-intake/SKILL.md)
-- [需求切分](.agents/skills/dc-context-loop-kit/dc-requirement-slicing/SKILL.md)
-- [验收设计](.agents/skills/dc-context-loop-kit/dc-acceptance-design/SKILL.md)
-- [实现执行](.agents/skills/dc-context-loop-kit/dc-implementation-execution/SKILL.md)
-- [验收验证](.agents/skills/dc-context-loop-kit/dc-acceptance-verification/SKILL.md)
-- [验收收口](.agents/skills/dc-context-loop-kit/dc-acceptance-closure/SKILL.md)
+- [项目协作与自举规则](AGENTS.md)
+- [总协调器技能](skills/dc-context-loop/SKILL.md)
+- [Issue Intake](skills/dc-issue-intake/SKILL.md)
+- [需求切分](skills/dc-requirement-slicing/SKILL.md)
+- [验收设计](skills/dc-acceptance-design/SKILL.md)
+- [实现执行](skills/dc-implementation-execution/SKILL.md)
+- [验收验证](skills/dc-acceptance-verification/SKILL.md)
+- [验收收口](skills/dc-acceptance-closure/SKILL.md)
 
 需要查规则时：
 
-- [术语表](.agents/skills/dc-context-loop-kit/dc-context-loop/references/glossary.md)：对象层级、状态和证据关系。
-- [流程契约](.agents/skills/dc-context-loop-kit/dc-context-loop/references/workflow-contract.md)：节点门禁、循环和 RUN/ART 规则。
-- [事件契约](.agents/skills/dc-context-loop-kit/dc-context-loop/references/event-contract.md)：事件发布、快照/增量和结构化附件。
-- [实现计划模板](.agents/skills/dc-context-loop-kit/dc-implementation-execution/templates/实现计划.md)：本地实现执行契约。
-- [实现规划参考](.agents/skills/dc-context-loop-kit/dc-implementation-execution/references/implementation-planning.md)：上下文盘点、切片和完成前复核。
+- [术语表](skills/dc-context-loop/references/glossary.md)：对象层级、状态和证据关系。
+- [流程契约](skills/dc-context-loop/references/workflow-contract.md)：节点门禁、循环和 RUN/ART 规则。
+- [事件契约](skills/dc-context-loop/references/event-contract.md)：事件发布、快照/增量和结构化附件。
+- [实现计划模板](skills/dc-implementation-execution/templates/实现计划.md)：本地实现执行契约。
+- [实现规划参考](skills/dc-implementation-execution/references/implementation-planning.md)：上下文盘点、切片和完成前复核。
 
 需要运行工具时：
 
 - `dc-context-loop/scripts/prepare_event.py`：校验并生成结构化事件评论和附件。
+- `dc-context-loop/scripts/render_spec_draft.py`：从 SPEC 事件生成与正式 HTML 附件同源的自包含阅读器草稿。
+- `dc-context-loop/scripts/spec_reader.py`：SPEC 草稿与正式 HTML 附件共用的交互式阅读器渲染器。
+- `dc-context-loop/scripts/render_req_draft.py`：从统一 REQ 事件生成独立、人类可读的 Markdown 需求草案。
+- `dc-context-loop/scripts/render_implementation_plan.py`：从计划机器块和当前验收矩阵生成或检查一致的人类可读实现计划。
 - `dc-context-loop/scripts/review_implementation.py`：执行实现覆盖预检和 READY 前程序化复核。
 - `dc-context-loop/scripts/validate_delivery_proof.py`：校验本地交付证明。
 - `dc-context-loop/scripts/render_delivery_review.py`：渲染或检查交付证明视图。
 
-这些脚本的完整路径分别是：
+在本仓库源码中，脚本目录是：
 
 ```text
-.agents/skills/dc-context-loop-kit/dc-context-loop/scripts/
+skills/dc-context-loop/scripts/
 ```
+
+安装后则从 `<host-skills-root>/dc-context-loop/scripts/` 定位，不应写死某个宿主目录。
 
 使用脚本前，先阅读对应技能说明和 `--help`；临时材料应放入由 `operation_workspace.py` 创建的操作工作区，不能把系统临时目录或项目根目录当作交付证据目录。

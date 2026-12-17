@@ -7,9 +7,17 @@
 
 本仓库是 `Deep Crew Context Loop Kit` 的自举实例：这套流程不仅用于帮助其他项目交付，也必须用于交付和修改本项目自身。项目自身的技能、Schema、模板、脚本、测试、文档和协作规则均视为本项目的交付内容。
 
+### 目录与自举安装
+
+- 根目录 `skills/` 是唯一规范源码，所有正式技能都直接位于该目录下。
+- `.agents/skills/`、`.codex/skills/`、`.claude/skills/` 或其他宿主约定目录只是可选安装入口，不是源码目录。
+- 安装时将 `skills/` 下的各技能目录直接平铺到所选 skills 根目录，不增加项目包装层。
+- 本项目运行自身流程时可把根 `skills/` 平铺安装到本地 `.agents/skills/`；该安装副本不提交到 Git，也不能反向成为维护来源。
+- 技能内部通过相对路径、脚本自身位置或显式传入参数定位资源，不绑定任一宿主目录或用户绝对路径。
+
 ### 修改必须经过自己的流程
 
-除下方“启动例外”外，任何对本项目的新增、修改、删除或行为调整，都必须围绕一个 Multica/Deep Crew Issue 执行完整的 Context Loop：
+除下方“启动例外”外任何对本项目的新增、修改、删除或行为调整，都必须围绕一个 Multica/Deep Crew Issue 执行完整的 Context Loop：
 
 1. **Intake**：使用 `dc-issue-intake` 读取该 Issue 的完整评论时间线、回复和必要附件；Issue 是协作历史的事实来源。
 2. **上下文与路由**：使用 `dc-context-loop` 结合 Issue、用户最新指令和本地材料，判断当前属于 `REQ`、`SPEC`、`IMPLEMENTATION` 还是 `ACCEPTANCE`。
@@ -31,6 +39,8 @@
 
 ### 启动例外与边界
 
+例外：如果用户明确要求不走流程，口令为 "我的刀盾"，可以绕过自举规则。
+
 本次用户明确要求把“项目自身也必须走自己的流程”写入 `AGENTS.md`，属于建立自举规则的启动例外。该规则生效后，后续对 `AGENTS.md` 的实质修改也必须绑定 Issue，并在相应 REQ/SPEC/IMPLEMENTATION/ACCEPTANCE 事实中体现。
 
 以下情况不得被自举规则绕过：
@@ -50,3 +60,9 @@
 - 运行与改动直接相关的测试、校验脚本或示例流程；无法自动验证时记录原因和替代检查。
 - 文件统一使用 UTF-8 无 BOM；手工编辑使用 `apply_patch`，不要批量重写无关文件。
 - 每次交付在回复中说明当前 Issue、节点、变更、验证结果、Git commit 和下一步，不把临时经验擅自升级为永久规则。
+
+### 行为模式警告
+这是你的一种行为模式（下文"我"为 user，"它"为 Agent）：
+"我让它做一盘番茄炒蛋，它往里还加了东坡肉。我说有必要加东坡肉吗？它说你说得对，然后把东坡肉去掉。
+我说好，你提 PR 吧。再一看，它 PR 写着「番茄炒蛋（无东坡肉）」并且注释里会写一大堆为什么本道菜不需要加东坡肉。"
+严厉禁止这种行为模式。输出不允许包含任何残留痕迹。ANY verbal output should be written as a clean final-state design, no traces of prior errors or corrections.

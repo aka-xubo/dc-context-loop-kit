@@ -1,0 +1,4 @@
+interface:
+  display_name: "Issue Read"
+  short_description: "读取 Issue 详情、完整评论和关联上下文"
+  default_prompt: "使用 $issue-read 读取指定 Issue 的实时详情、完整分页评论和回复、活动记录；按信息缺口读取必要附件及关联来源，区分历史变化与未解决冲突，返回带来源、覆盖情况和信息充分性判断的 Issue 上下文。"

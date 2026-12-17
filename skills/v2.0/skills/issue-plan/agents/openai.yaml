@@ -1,0 +1,4 @@
+interface:
+  display_name: "Issue Plan"
+  short_description: "生成固定结构的 Issue 计划并给出三项评分"
+  default_prompt: "使用 $issue-plan 基于 Issue 上下文，对照计划需求清单找缺口，调研代码库、设计方案并向用户确认关键决策；按骨架生成计划文件，校验并计算清晰度、复杂度、可验证性，发布带计划附件的总结评论，并更新 Issue 的三个评分字段。"
