@@ -12,12 +12,13 @@
 
 第一种：校验审查记录，按 P0、P1 发现得出结论，生成 review.v<n>.md 和总结评论，发布评论并附上审查文件。
 第二种：发布标题为“## Issue Review：未开始审查”的说明评论，不带附件。
+第一种结论为“有阻塞问题”时，评论发布成功后把 Issue 状态改为 started_2（返工，--no-start）并读回核对；其他情况不改状态。
 两种方式结束时都删除本次生成的文件和审查记录文件；给出 --cleanup 时删除该目录。
 
 审查记录文件包含 `### 计划`、`### 缺陷`、`### 规范` 三个小节和 Agent 自定的其他小节，不写标题和头部字段。
 生成的文件写在当前工作目录内的操作目录中。
 
-退出码：0 完成；1 校验失败，未发布；2 参数或文件错误；3 multica 发布失败。
+退出码：0 完成；1 校验失败，未发布；2 参数或文件错误；3 multica 发布或修改状态失败。
 """
 
 from __future__ import annotations
@@ -64,6 +65,30 @@ def validate_args(args: argparse.Namespace) -> List[str]:
         if not COMMIT_RE.match(sha):
             errors.append(f"审查的 commit 必须是 7 到 40 位小写十六进制：{sha}")
     return errors
+
+
+REWORK_STATUS = "started_2"
+
+
+def multica(*args: str) -> object:
+    proc = subprocess.run([os.environ.get("MULTICA_BIN", "multica"), *args, "--output", "json"],
+                          capture_output=True, text=True, encoding="utf-8")
+    if proc.returncode != 0:
+        raise RuntimeError(f"multica {' '.join(args[:2])} 失败：{(proc.stderr or proc.stdout).strip()}")
+    try:
+        return json.loads(proc.stdout)
+    except json.JSONDecodeError:
+        return proc.stdout.strip()
+
+
+def sync_status(issue: str, status: str) -> str:
+    """改 Issue 状态，不触发 Agent 运行，并读回核对。"""
+    multica("issue", "status", issue, status, "--no-start")
+    data = multica("issue", "get", issue)
+    actual = data.get("status") if isinstance(data, dict) else None
+    if actual != status:
+        raise RuntimeError(f"Issue 状态读回不一致：期望 {status}，实际为 {actual}")
+    return actual
 
 
 def publish(issue: str, summary: Path, attachment: Optional[Path]) -> object:
@@ -146,6 +171,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                              for f in blocking_findings(findings)],
             })
             result["comment"] = publish(args.issue, summary_path, review_path)
+            if fields["结论"] == "有阻塞问题":
+                result["status"] = sync_status(args.issue, REWORK_STATUS)
     except RuntimeError as exc:
         result["error"] = str(exc)
         code = 3

@@ -13,7 +13,8 @@
   3. 结论为“全部通过”时 push 当前分支；push 失败时结论改为“未完成：push 失败”；结论为“未完成”时不 push；
   4. 读取分支、HEAD 和远端地址，生成 impl.v<n>.md 和总结评论；
   5. 用 multica 发布总结评论并附上实现文件；
-  6. 删除实现文件、总结评论和实现记录文件；给出 --cleanup 时删除该目录。
+  6. 评论发布成功后改 Issue 状态（--no-start）并读回核对：结论为“全部通过”时改为 in_review，否则为 in_progress；
+  7. 删除实现文件、总结评论和实现记录文件；给出 --cleanup 时删除该目录。
 
 实现记录文件包含 `### Agent-run checks` 小节和 Agent 自定的其他小节，不写标题和头部字段。
 实现文件和总结评论写在实现记录文件所在目录，该目录必须位于当前工作目录内。
@@ -77,6 +78,23 @@ def commit(repo: Path, files: List[str], message: str) -> bool:
         return False
     git(repo, "commit", "-m", message)
     return True
+
+
+def sync_status(multica: str, issue: str, status: str) -> str:
+    """改 Issue 状态，不触发 Agent 运行，并读回核对。"""
+    proc = run([multica, "issue", "status", issue, status, "--no-start", "--output", "json"], Path.cwd())
+    if proc.returncode != 0:
+        raise StepError(f"修改 Issue 状态失败：{(proc.stderr or proc.stdout).strip()}")
+    proc = run([multica, "issue", "get", issue, "--output", "json"], Path.cwd())
+    if proc.returncode != 0:
+        raise StepError(f"读回 Issue 状态失败：{(proc.stderr or proc.stdout).strip()}")
+    try:
+        actual = json.loads(proc.stdout).get("status")
+    except (json.JSONDecodeError, AttributeError):
+        actual = None
+    if actual != status:
+        raise StepError(f"Issue 状态读回不一致：期望 {status}，实际为 {actual}")
+    return actual
 
 
 def render_impl(fields: Dict[str, str], body: str) -> str:
@@ -146,6 +164,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             result["comment"] = json.loads(publish.stdout)
         except json.JSONDecodeError:
             result["comment"] = publish.stdout.strip()
+        target = "in_review" if conclusion.startswith("全部通过") else "in_progress"
+        result["status"] = sync_status(multica, args.issue, target)
     except StepError as exc:
         result["error"] = str(exc)
         code = 3

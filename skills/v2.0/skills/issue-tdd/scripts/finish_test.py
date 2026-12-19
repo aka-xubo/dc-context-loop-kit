@@ -23,6 +23,17 @@ BODY = """### 实现说明
 """
 
 FAKE_MULTICA = """#!/bin/sh
+case "$1 $2" in
+  "issue status")
+    printf '%s\\n' "$@" > "$FAKE_MULTICA_LOG.status"
+    echo '{}'
+    exit 0 ;;
+  "issue get")
+    value=$(sed -n 4p "$FAKE_MULTICA_LOG.status" 2>/dev/null)
+    [ -n "$FAKE_STATUS_READBACK" ] && value="$FAKE_STATUS_READBACK"
+    printf '{"identifier": "%s", "status": "%s"}\\n' "$3" "$value"
+    exit 0 ;;
+esac
 printf '%s\\n' "$@" > "$FAKE_MULTICA_LOG"
 for arg in "$@"; do
   case "$prev" in
@@ -66,10 +77,13 @@ class FinishTest(unittest.TestCase):
         self.fake.chmod(0o755)
         self.log = self.tmp / "multica.log"
 
-    def run_finish(self, conclusion: str = "全部通过", files=("app.py",), fail_publish: bool = False, **extra):
+    def run_finish(self, conclusion: str = "全部通过", files=("app.py",), fail_publish: bool = False,
+                   readback: str = "", **extra):
         env = dict(os.environ, MULTICA_BIN=str(self.fake), FAKE_MULTICA_LOG=str(self.log))
         if fail_publish:
             env["FAKE_MULTICA_FAIL"] = "1"
+        if readback:
+            env["FAKE_STATUS_READBACK"] = readback
         args = [sys.executable, str(SCRIPT), ISSUE,
                 "--plan", extra.get("plan", "plan.v2.md"), "--title", "新增 订单导出 Excel 格式",
                 "--version", "3",
@@ -79,6 +93,53 @@ class FinishTest(unittest.TestCase):
         proc = subprocess.run(args, cwd=self.work, env=env, capture_output=True, text=True, encoding="utf-8")
         result = json.loads(proc.stdout) if proc.stdout.strip() else {}
         return proc.returncode, result, proc.stderr
+
+    def status_call(self):
+        path = Path(str(self.log) + ".status")
+        return path.read_text(encoding="utf-8").splitlines() if path.exists() else None
+
+    def test_all_passed_moves_issue_to_in_review(self):
+        self.change()
+        code, result, stderr = self.run_finish()
+        self.assertEqual(code, 0, stderr)
+        self.assertEqual(self.status_call(), ["issue", "status", ISSUE, "in_review", "--no-start", "--output", "json"])
+        self.assertEqual(result["status"], "in_review")
+
+    def test_incomplete_keeps_issue_in_progress(self):
+        self.change()
+        self.body.write_text(BODY.replace("passed", "failed"), encoding="utf-8")
+        code, result, stderr = self.run_finish(conclusion="未完成：pytest 失败")
+        self.assertEqual(code, 0, stderr)
+        self.assertEqual(self.status_call()[3:5], ["in_progress", "--no-start"])
+        self.assertEqual(result["status"], "in_progress")
+
+    def test_push_failure_keeps_issue_in_progress(self):
+        self.change()
+        sh(self.repo, "git", "remote", "set-url", "origin", str(self.tmp / "missing.git"))
+        code, result, stderr = self.run_finish()
+        self.assertEqual(code, 0, stderr)
+        self.assertEqual(result["conclusion"], "未完成：push 失败")
+        self.assertEqual(result["status"], "in_progress")
+
+    def test_publish_failure_does_not_change_status(self):
+        self.change()
+        code, _, _ = self.run_finish(fail_publish=True)
+        self.assertEqual(code, 3)
+        self.assertIsNone(self.status_call())
+
+    def test_status_readback_mismatch_is_reported(self):
+        self.change()
+        code, result, _ = self.run_finish(readback="todo")
+        self.assertEqual(code, 3)
+        self.assertIn("读回不一致", result["error"])
+        self.assertEqual(result["comment"], {"id": "c-1"})
+
+    def test_skill_moves_issue_to_in_progress_before_implementing(self):
+        skill = (SCRIPT.parent.parent / "SKILL.md").read_text(encoding="utf-8")
+        command = "multica issue status <issue_no> in_progress --no-start"
+        self.assertIn(command, skill)
+        self.assertLess(skill.index(command), skill.index("### 3. 记录开始状态"))
+        self.assertGreater(skill.index(command), skill.index("**未进入实现**"))
 
     def remote_head(self) -> str:
         return sh(self.remote, "git", "rev-parse", "--short", "1202")

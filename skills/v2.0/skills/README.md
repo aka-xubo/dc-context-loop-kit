@@ -9,9 +9,9 @@
 | `issue-loop` | 总入口。读取上下文，判断下一步 | 实现产生新 commit 后把 `验收结论` 改为 `待验收` |
 | `issue-read` | 按当前任务需要读取 Issue 详情、评论、活动、必要附件和项目仓库资源 | 将 Issue 上下文加载到当前 Agent（不发布） |
 | `issue-plan` | 调研代码、设计方案、向用户确认关键决策、评分 | `plan.v<n>.md`、总结评论、`清晰度` `复杂度` `可验证性` 三个字段 |
-| `issue-tdd` | 按已发布计划实现，用红绿循环写代码层测试，提交并 push | commit、`impl.v<n>.md`、总结评论 |
-| `issue-review` | 审查本 Issue 的 diff，分计划、缺陷、规范三个方向报告 | `review.v<n>.md`、总结评论 |
-| `issue-verify` | 在运行环境中执行计划里类型为 `自动` 的验收项 | `verify.v<n>.md`、总结评论、`验收结论` 字段 |
+| `issue-tdd` | 按已发布计划实现，用红绿循环写代码层测试，提交并 push | commit、`impl.v<n>.md`、总结评论、Issue 状态 |
+| `issue-review` | 审查本 Issue 的 diff，分计划、缺陷、规范三个方向报告 | `review.v<n>.md`、总结评论、Issue 状态（有阻塞问题时） |
+| `issue-verify` | 在运行环境中执行计划里类型为 `自动` 的验收项 | `verify.v<n>.md`、总结评论、`验收结论` 字段、Issue 状态（不通过时） |
 
 三个验证层次互不替代：
 
@@ -77,6 +77,20 @@ flowchart LR
 | `verify.v<n>.md` | `## Issue Verify：verify.v<n>.md` | 结论同步到 Issue 的 `验收结论` 字段，字段只表示当前代码的验收状态，历史看总结评论 |
 
 版本号在发布前用 `multica issue comment list` 实时读取附件，取已有的最大版本加 1，不使用 Issue 上下文中的附件清单。所有产出文件都只作为评论附件保存，技能运行结束时删除本地临时文件。
+
+## Issue 状态
+
+`issue-tdd`、`issue-review`、`issue-verify` 在收尾时调整 Issue 状态，其他技能不改状态。所有状态变更都用 `multica issue status <issue_no> <key> --no-start`，不触发 Agent 运行；脚本在评论发布成功后才改状态，并用 `multica issue get` 读回核对。
+
+| 技能 | 时机 | 状态 |
+| --- | --- | --- |
+| `issue-tdd` | 判断可以进入实现后 | `in_progress` |
+| `issue-tdd` | 结论为 `全部通过` | `in_review` |
+| `issue-tdd` | 结论为 `未完成`（含 push 失败） | `in_progress` |
+| `issue-review` | 结论为 `有阻塞问题` | `started_2`（返工） |
+| `issue-verify` | 结论为 `不通过` | `started_2`（返工） |
+
+未进入实现、未开始审查、审查无阻塞问题、验收全部通过、未完成或无自动验收项时，状态不变。验收只覆盖自动项，技能不把 Issue 改为 `done`，完成由人确认后设置。
 
 ## Git
 
@@ -182,6 +196,7 @@ git switch 1202                       # 你自己切分支，技能不做这一�
 - **开发验证没有基线对比。** 计划“开发验证”中的命令失败一律记为 `failed`，结论写“未完成”，技能不判断失败是否在改动前就已存在。
 - **`验收结论` 只覆盖自动项。** `全部通过` 不代表人工和未知项已完成，也不代表审查通过。
 - **`验收结论` 为 `待验收` 表示代码在上次验收后有新 commit。** 这个值由 `issue-loop` 写入，需要重新验收。
+- **返工状态依赖工作区配置。** `started_2` 是当前工作区自定义的返工状态 key。其他工作区没有这个 key 时，`issue-review` 和 `issue-verify` 改状态失败，脚本以退出码 3 报告原始错误，评论已经发布。
 
 ## 目录
 

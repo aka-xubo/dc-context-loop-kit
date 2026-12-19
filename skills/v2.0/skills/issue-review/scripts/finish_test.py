@@ -19,6 +19,17 @@ SUMMARY = (SCRIPT_DIR / "testdata" / "summary.md").read_text(encoding="utf-8")
 ISSUE = "HTW-2152"
 
 FAKE_MULTICA = """#!/bin/sh
+case "$1 $2" in
+  "issue status")
+    printf '%s\\n' "$@" > "$FAKE_MULTICA_LOG.status"
+    echo '{}'
+    exit 0 ;;
+  "issue get")
+    value=$(sed -n 4p "$FAKE_MULTICA_LOG.status" 2>/dev/null)
+    [ -n "$FAKE_STATUS_READBACK" ] && value="$FAKE_STATUS_READBACK"
+    printf '{"identifier": "%s", "status": "%s"}\\n' "$3" "$value"
+    exit 0 ;;
+esac
 printf '%s\\n' "$@" > "$FAKE_MULTICA_LOG"
 for arg in "$@"; do
   case "$prev" in
@@ -48,12 +59,15 @@ class FinishTest(unittest.TestCase):
         self.fake.chmod(0o755)
         self.log = self.tmp / "multica.log"
 
-    def run_finish(self, body: str = BODY, blocked: str = None, fail_publish: bool = False, **overrides):
+    def run_finish(self, body: str = BODY, blocked: str = None, fail_publish: bool = False,
+                   readback: str = "", **overrides):
         self.ops.mkdir(exist_ok=True)
         self.body.write_text(body, encoding="utf-8")
         env = dict(os.environ, MULTICA_BIN=str(self.fake), FAKE_MULTICA_LOG=str(self.log))
         if fail_publish:
             env["FAKE_MULTICA_FAIL"] = "1"
+        if readback:
+            env["FAKE_STATUS_READBACK"] = readback
         options = {"impl": "impl.v1.md", "plan": "plan.v2.md", "branch": "issue/HTW-2152", "commit": "3f9c2ab"}
         options.update(overrides)
         args = [sys.executable, str(SCRIPT), ISSUE]
@@ -67,6 +81,40 @@ class FinishTest(unittest.TestCase):
         proc = subprocess.run(args, cwd=self.tmp, env=env, capture_output=True, text=True, encoding="utf-8")
         result = json.loads(proc.stdout) if proc.stdout.strip() else {}
         return proc.returncode, result, proc.stderr
+
+    def status_call(self):
+        path = Path(f"{self.log}.status")
+        return path.read_text(encoding="utf-8").splitlines() if path.exists() else None
+
+    def non_blocking_body(self) -> str:
+        body = replace(BODY, "R1（P1，漏实现）", "R1（P2，漏实现）")
+        return replace(body, "D1（P0）", "D1（P2）")
+
+    def test_blocking_findings_move_issue_to_rework(self):
+        code, result, stderr = self.run_finish()
+        self.assertEqual(code, 0, stderr)
+        self.assertEqual(self.status_call(), ["issue", "status", ISSUE, "started_2", "--no-start", "--output", "json"])
+        self.assertEqual(result["status"], "started_2")
+
+    def test_status_unchanged_without_blocking_findings_or_when_blocked(self):
+        code, result, stderr = self.run_finish(self.non_blocking_body())
+        self.assertEqual(code, 0, stderr)
+        self.assertIsNone(self.status_call())
+        self.assertNotIn("status", result)
+        code, result, stderr = self.run_finish(blocked="fetch 失败")
+        self.assertEqual(code, 0, stderr)
+        self.assertIsNone(self.status_call())
+
+    def test_publish_failure_does_not_change_status(self):
+        code, _, _ = self.run_finish(fail_publish=True)
+        self.assertEqual(code, 3)
+        self.assertIsNone(self.status_call())
+
+    def test_status_readback_mismatch_is_reported(self):
+        code, result, _ = self.run_finish(readback="in_review")
+        self.assertEqual(code, 3)
+        self.assertIn("读回不一致", result["error"])
+        self.assertEqual(result["comment"], {"id": "c-1"})
 
     def published(self, kind: str) -> str:
         return Path(f"{self.log}.{kind}").read_text(encoding="utf-8")

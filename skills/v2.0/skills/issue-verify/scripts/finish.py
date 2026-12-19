@@ -16,10 +16,11 @@
 第三种：只用于计划没有自动验收项时，发布标题为“## Issue Verify：无自动验收项”的评论，不带附件。
 
 评论发布成功后，把结论的固定部分写入 Issue 的“验收结论”属性并读回核对。
+结论为“不通过”时，再把 Issue 状态改为 started_2（返工，--no-start）并读回核对；其他结论不改状态，也不改为 done。
 结束时删除本次生成的文件和验收记录文件；给出 --worktree 时先移除该 worktree，给出 --cleanup 时再删除该目录。
 
 验收记录文件只写 ### 小节，不写标题和头部字段。
-退出码：0 完成；1 校验失败，未发布；2 参数或文件错误；3 发布或写入属性失败。
+退出码：0 完成；1 校验失败，未发布；2 参数或文件错误；3 发布、写入属性或修改状态失败。
 """
 
 from __future__ import annotations
@@ -47,6 +48,7 @@ from validate_verify import (  # noqa: E402
 )
 
 PROPERTY = "验收结论"
+REWORK_STATUS = "started_2"
 
 
 def multica(*args: str) -> object:
@@ -74,6 +76,16 @@ def sync_property(issue: str, value: str) -> str:
                   None) if isinstance(rows, list) else None
     if actual != value:
         raise RuntimeError(f"{PROPERTY}读回不一致：期望 {value}，实际为 {actual}")
+    return actual
+
+
+def sync_status(issue: str, status: str) -> str:
+    """改 Issue 状态，不触发 Agent 运行，并读回核对。"""
+    multica("issue", "status", issue, status, "--no-start")
+    data = multica("issue", "get", issue)
+    actual = data.get("status") if isinstance(data, dict) else None
+    if actual != status:
+        raise RuntimeError(f"Issue 状态读回不一致：期望 {status}，实际为 {actual}")
     return actual
 
 
@@ -169,6 +181,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         result.update({"conclusion": conclusion, "property": property_value(conclusion), "manual": plan.manual})
         result["comment"] = publish(args.issue, summary_path, attachment)
         result["property_readback"] = sync_property(args.issue, property_value(conclusion))
+        if conclusion == "不通过":
+            result["status"] = sync_status(args.issue, REWORK_STATUS)
     except RuntimeError as exc:
         result["error"] = str(exc)
         code = 3

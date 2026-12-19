@@ -9,7 +9,8 @@
 - 根据代码和行为选择合适的测试方式；
 - 按用户要求修复 `review.v<n>.md` 中的审查发现，判断不成立的发现写明理由；
 - 运行与本次改动相关的验证；
-- 用 `scripts/finish.py` 提交本次改动，结论为全部通过时 push 当前分支，生成 `impl.v<n>.md` 并发布实现总结评论。
+- 用 `scripts/finish.py` 提交本次改动，结论为全部通过时 push 当前分支，生成 `impl.v<n>.md` 并发布实现总结评论；
+- 进入实现时把 Issue 状态改为 `in_progress`，结论为全部通过时改为 `in_review`，未完成时保持 `in_progress`。
 
 本技能不向用户提问。
 

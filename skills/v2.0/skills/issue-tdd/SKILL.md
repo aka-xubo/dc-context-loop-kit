@@ -83,6 +83,14 @@ multica issue comment add <issue_no> \
 
 发布后删除本次生成的临时文件，结束本次运行。
 
+**进入实现**：把 Issue 状态改为 `in_progress`，`--no-start` 避免触发 Agent 运行：
+
+```bash
+multica issue status <issue_no> in_progress --no-start --output json
+```
+
+命令失败时报告原始错误，继续实现。未进入实现时不改状态。
+
 ### 3. 记录开始状态
 
 在目标仓库中记下已有改动：
@@ -155,7 +163,7 @@ python3 <skill-dir>/scripts/finish.py <issue_no> \
 
 `--files` 只列本次改动的文件，路径相对目标仓库，不列第 3 步记下的已有改动。`--cleanup` 只在操作目录是本次运行新建时传入。
 
-脚本先校验结论和检查记录，不通过时不做任何操作，按报错修正 `impl-body.md` 后重新运行。校验通过后，脚本提交本次改动；结论为 `全部通过` 时 push 当前分支，push 失败时把结论改为 `未完成：push 失败`；结论为 `未完成` 时不 push。然后生成实现文件和总结评论，发布到 Issue，删除临时文件，输出结果 JSON。退出码为 3 时，按 JSON 中的 `error` 报告原始错误。
+脚本先校验结论和检查记录，不通过时不做任何操作，按报错修正 `impl-body.md` 后重新运行。校验通过后，脚本提交本次改动；结论为 `全部通过` 时 push 当前分支，push 失败时把结论改为 `未完成：push 失败`；结论为 `未完成` 时不 push。然后生成实现文件和总结评论，发布到 Issue。评论发布成功后，结论为 `全部通过` 时把 Issue 状态改为 `in_review`，否则保持 `in_progress`，并读回核对；最后删除临时文件，输出结果 JSON。退出码为 3 时，按 JSON 中的 `error` 报告原始错误。
 
 ## 结果
 
@@ -163,6 +171,6 @@ python3 <skill-dir>/scripts/finish.py <issue_no> \
 
 ## 边界
 
-- 不更新 Issue 字段或状态；
+- 不更新 Issue 字段；状态只使用 `in_progress` 和 `in_review`，改法见第 2 步和第 6 步；
 - 不擅自改变业务目标，不把评论中的计划外要求直接加入实现；
 - 不重构本次改动以外的代码。

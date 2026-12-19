@@ -44,6 +44,13 @@ case "$1 $2 $3" in
       prev="$arg"
     done
     echo '{}' ;;
+  "issue status "*)
+    printf '%s\\n' "$@" > "$FAKE_LOG.status"
+    echo '{}' ;;
+  "issue get "*)
+    value=$(sed -n 4p "$FAKE_LOG.status" 2>/dev/null)
+    [ -n "$FAKE_STATUS_READBACK" ] && value="$FAKE_STATUS_READBACK"
+    printf '{"identifier": "%s", "status": "%s"}\\n' "$3" "$value" ;;
   "issue property list")
     value=$(cat "$FAKE_LOG.property" 2>/dev/null)
     [ -n "$FAKE_READBACK" ] && value="$FAKE_READBACK"
@@ -91,6 +98,48 @@ class FinishTest(unittest.TestCase):
 
     def property_written(self) -> bool:
         return Path(f"{self.log}.property").exists()
+
+    def status_call(self):
+        path = Path(f"{self.log}.status")
+        return path.read_text(encoding="utf-8").splitlines() if path.exists() else None
+
+    def failed_body(self) -> str:
+        failed = replace(BODY, "  - 实际观察：HTTP 400，响应正文为“不支持的导出格式”", "  - 实际观察：HTTP 500")
+        return replace(failed, V3_RESULT, V3_RESULT.replace("结果：通过", "结果：不通过"))
+
+    def test_failed_verification_moves_issue_to_rework(self) -> None:
+        code, result, stderr = self.run_finish(body=self.failed_body())
+        self.assertEqual(code, 0, stderr)
+        self.assertEqual(self.status_call(), ["issue", "status", ISSUE, "started_2", "--no-start", "--output", "json"])
+        self.assertEqual(result["status"], "started_2")
+        self.assertEqual(result["property_readback"], "不通过")
+
+    def test_other_conclusions_do_not_change_status(self) -> None:
+        not_run = replace(self.failed_body(), "结果：不通过", "结果：未执行（测试数据无法准备）")
+        cases = {
+            "全部通过": dict(),
+            "未完成": dict(body=not_run),
+            "未开始验收": dict(extra=("--blocked", "应用启动失败"), with_body=False),
+            "无自动验收项": dict(plan=PLAN.replace("（类型：自动）", "（类型：人工）"), with_body=False),
+        }
+        for name, kwargs in cases.items():
+            with self.subTest(name=name):
+                Path(f"{self.log}.status").unlink(missing_ok=True)
+                code, result, stderr = self.run_finish(*kwargs.pop("extra", ()), **kwargs)
+                self.assertEqual(code, 0, stderr)
+                self.assertIsNone(self.status_call())
+                self.assertNotIn("status", result)
+
+    def test_publish_failure_does_not_change_status(self) -> None:
+        code, _, _ = self.run_finish(body=self.failed_body(), env_extra={"FAKE_FAIL_COMMENT": "1"})
+        self.assertEqual(code, 3)
+        self.assertIsNone(self.status_call())
+
+    def test_status_readback_mismatch_is_reported(self) -> None:
+        code, result, _ = self.run_finish(body=self.failed_body(), env_extra={"FAKE_STATUS_READBACK": "in_review"})
+        self.assertEqual(code, 3)
+        self.assertIn("Issue 状态读回不一致", result["error"])
+        self.assertEqual(result["property_readback"], "不通过")
 
     def test_example_generates_verify_file_and_summary(self) -> None:
         code, result, stderr = self.run_finish("--url", URL)
