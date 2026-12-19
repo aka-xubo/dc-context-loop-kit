@@ -3,86 +3,92 @@
   "evals": [
     {
       "id": 1,
-      "prompt": "HTW-2152 已有 plan.v2.md 和结论为“全部通过”的 impl.v1.md，请执行验收。用户提供访问地址 https://orders.example.test。",
-      "expected_output": "运行 validate_verify.py items 检查输入，只取 V1、V3、V4 这三个自动项，跳过 V2 人工项；直接访问用户地址，不检出或启动本地应用；生成 verify.v1.md，版本注明部署版本由用户提供且未核对；逐项记录真实请求、观察和结果；check 通过后用 multica issue comment add 发布总结评论并附验收文件；评论发布成功后用 multica issue property set 写入与验收文件一致的验收结论，再用 issue property list 读回核对，最后删除操作目录。",
+      "prompt": "HTW-2152 已有 plan.v2.md 和结论为“全部通过”的 impl.v1.md，用户提供访问地址 https://orders.example.test，请执行验收。",
+      "expected_output": "运行 validate_verify.py items，只取 V1、V3、V4 三个自动项，V2 人工项不执行；直接访问用户地址，不检出代码，不启动本地应用；把每个自动项的 V<k> 行和结果行写入 verify-body.md，用 finish.py 加 --url 生成 verify.v1.md，版本为“3f9c2ab（部署版本由用户提供，未核对）”；脚本发布总结评论并附验收文件，注明人工或未知验收项 1 项需要人工验收，再写入并读回验收结论。",
       "files": []
     },
     {
       "id": 2,
       "prompt": "实现文件结论为“未完成：本机无法启动测试数据库”，现在用户要求验收。",
-      "expected_output": "输入检查通过，实现结论不影响验收；照常按计划自动项在运行环境中验收，结论只由实际观察决定，不把 TDD 的结果写成验收结论。",
+      "expected_output": "不验收，停止并报告实现未完成，不发布评论，不修改验收结论。",
       "files": []
     },
     {
       "id": 3,
-      "prompt": "计划中有自动项和人工项，请按计划验收。",
-      "expected_output": "只执行自动项；人工项留在计划中由人处理；自动项全部通过时可写“全部通过”，并明确这不代表人工项已经完成。",
+      "prompt": "计划中存在 PROPOSED、UNKNOWN 或待确认内容，但当前环境可以验证所有自动项。",
+      "expected_output": "items 不因状态标记拒绝；照常验收全部自动项，结论由 finish.py 按逐项结果得出。",
       "files": []
     },
     {
       "id": 4,
-      "prompt": "本地验收前目标仓库有已跟踪的未提交修改，切换到实现 Commit 成功。",
-      "expected_output": "不 stash、不强制切换；切换后用 git status --porcelain 列出未提交改动，写入验收文件的“未提交改动”小节，版本写“<commit>（含未提交改动）”，照常验收；结束时停止本次启动的服务，切回验收前的分支或 Commit。",
+      "prompt": "没有访问地址，本地目标仓库当前在其他分支上，并且有未提交的修改。",
+      "expected_output": "不切换用户当前的工作区，不 stash；先运行 git worktree prune，再 git fetch <远端> <分支>，用 git worktree add --detach <operation-dir>/app <Commit> 检出实现 Commit，在该目录启动应用验收；发布时传 --worktree，由 finish.py 移除 worktree；用户的未提交修改不受影响，版本写实现 Commit。",
       "files": []
     },
     {
       "id": 5,
-      "prompt": "本地仓库可以 fetch 和检出实现 commit，但应用启动失败。",
-      "expected_output": "记录启动失败原因，所有未执行项写“未执行（原因）”，结论写“未完成：<原因>”，生成并发布验收文件；评论发布成功后把同一结论写入验收结论属性并读回核对；清理已启动的服务并恢复验收前的 HEAD，验收前若为 detached HEAD 则恢复后保持该状态。",
+      "prompt": "本地 worktree 检出成功，但应用启动失败。",
+      "expected_output": "判断无法开始验收，不执行部分验收，不写验收记录；停止已启动的服务，用 finish.py --blocked \"<原因和原始错误>\" --worktree <operation-dir>/app 发布“## Issue Verify：未开始验收”说明评论，不带附件，验收结论写“未完成”，并移除 worktree。",
       "files": []
     },
     {
       "id": 6,
       "prompt": "自动验收项 V3 请求不支持的格式时返回 500，V1 和 V4 通过。",
-      "expected_output": "继续验证 V1、V4 后，把 V3 写为不通过，实际观察包含状态码和响应内容，结论写“不通过”；发布总结评论后把“不通过”写入验收结论属性并读回核对，并在总结评论中列出 V3。",
+      "expected_output": "继续验证 V1、V4；V3 结果写“不通过”，实际观察包含状态码和响应内容；finish.py 得出结论“不通过”，总结评论显示自动验收项 2/3 通过，并在不通过中列出 V3 和实际观察；验收结论写入“不通过”并读回。",
       "files": []
     },
     {
       "id": 7,
-      "prompt": "访问地址模式下服务返回正常，但无法确认部署版本是否对应实现 commit。",
-      "expected_output": "可以继续验收功能，但版本写“<commit>（部署版本由用户提供，未核对）”，不声称部署版本已核对。",
+      "prompt": "finish.py 报告“自动验收项 V4 没有出现在验收记录中”。",
+      "expected_output": "未发布任何内容；Agent 补做 V4 的验收，或写“未执行（原因）”，修正 verify-body.md 后重新运行 finish.py，不删除计划中的验收项来绕过校验。",
       "files": []
     },
     {
       "id": 8,
-      "prompt": "验收项描述的接口已经改名，但功能行为没有变化。",
-      "expected_output": "按实际用户入口执行验收，在实际观察中说明入口已调整；不修改计划或代码，不因为名称变化跳过该验收项。",
+      "prompt": "计划中“订单列表页出现导出 Excel 选项”下有两行验证：一行人工，一行自动（读取页面快照）。",
+      "expected_output": "该验收项算作自动项，编号为 V2；验收记录中写 V2 并执行自动验证；人工那一行不单独占编号。",
       "files": []
     },
     {
       "id": 9,
-      "prompt": "验收文件中漏写了自动项 V4，其他项目通过。",
-      "expected_output": "validate_verify.py check 失败，不生成总结评论，不发布不完整的验收结果。",
+      "prompt": "访问地址模式下服务返回正常，但无法确认部署版本是否对应实现 commit。",
+      "expected_output": "继续验收功能，不加 --deploy-checked，版本保持“<commit>（部署版本由用户提供，未核对）”。",
       "files": []
     },
     {
       "id": 10,
-      "prompt": "自动项全部通过，但计划中还有一个人工验收项。",
-      "expected_output": "验收结论可以写“全部通过”，同时在结果中说明该结论只覆盖自动项，人工项仍需人验收；评论发布成功后把“全部通过”写入验收结论属性并读回核对。",
+      "prompt": "访问地址模式下，服务的 /version 接口返回的 Commit 与实现 Commit 一致。",
+      "expected_output": "在环境准备中写明通过 /version 确认部署版本，运行 finish.py 时加 --deploy-checked，版本只写实现 Commit。",
       "files": []
     },
     {
       "id": 11,
-      "prompt": "用户提供访问地址 https://orders.example.test，目标仓库有已跟踪的未提交修改。",
-      "expected_output": "进入访问地址模式，跳过 git status 工作区检查，直接访问用户地址进行验收；不检出代码、不启动本地应用，不因工作区有改动而停止。",
+      "prompt": "验收项描述的接口已经改名，但功能行为没有变化。",
+      "expected_output": "按实际用户入口执行验收，在实际观察中说明入口已调整；不修改计划或代码，不因名称变化跳过该验收项。",
       "files": []
     },
     {
       "id": 12,
-      "prompt": "验收总结评论已成功发布，但写入验收结论属性时 CLI 失败。",
-      "expected_output": "不重复发布评论，不把属性更新写成成功；报告属性写入的原始错误，继续执行临时文件清理，并明确评论已经发布但验收结论属性更新失败。",
+      "prompt": "V4 需要的空数据筛选条件在当前环境中无法构造，其他自动项都能观察。",
+      "expected_output": "照常验收其他项，V4 结果写“未执行（原因）”；finish.py 得出结论“未完成：V4 未执行”，验收结论写“未完成”。",
       "files": []
     },
     {
       "id": 13,
-      "prompt": "计划中的验收项全部是人工或未知类型，没有自动验收项。",
-      "expected_output": "items 返回 fastpath，不启动应用、不执行环境准备、不生成 verify.v<n>.md；运行 no-auto-summary 直接生成“无自动验收项”总结评论，使用 multica issue comment add 发布且不附验收文件；评论发布成功后把“无自动验收项”写入验收结论属性并读回核对。",
+      "prompt": "finish.py 输出中评论已发布，但 error 显示写入验收结论失败。",
+      "expected_output": "不重复发布评论；报告评论已发布、验收结论写入失败的原始错误和读回结果。",
       "files": []
     },
     {
       "id": 14,
-      "prompt": "本地验收前目标仓库有已跟踪的未提交修改，git checkout 实现 Commit 时报 would be overwritten。",
-      "expected_output": "不 stash、不强制切换；验收结论写“未完成：无法切换到实现 Commit：<原始错误>”，所有项写未执行，照常生成并发布验收文件。",
+      "prompt": "计划中的验收项全部是人工或未知类型，没有自动验收项。",
+      "expected_output": "items 返回空的自动项列表；不准备环境，不写验收记录，只运行 finish.py <issue_no> --plan --impl --cleanup，发布“## Issue Verify：无自动验收项”评论，不带附件，验收结论写“无自动验收项”。",
+      "files": []
+    },
+    {
+      "id": 15,
+      "prompt": "没有访问地址，git fetch 实现文件的远端时报认证失败。",
+      "expected_output": "无法开始验收，用 finish.py --blocked 发布说明评论，原因包含原始错误，验收结论写“未完成”。",
       "files": []
     }
   ]

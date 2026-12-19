@@ -3,14 +3,14 @@
   "evals": [
     {
       "id": 1,
-      "prompt": "已有 HTW-2152 的 Issue 上下文，附件中有 plan.v1.md 和 plan.v2.md，都还没下载。计划已确认，请按计划实现。",
-      "expected_output": "只取 plan.v2.md，不使用 plan.v1.md；运行 validate_report.py items 通过准入；记下已有改动后，在目标仓库的当前分支上按计划目标和方案自行决定改动，第 6 节文件只作为阅读起点；切片按 S1、S2…… 顺序编号，直接提供验收项代码层证据的切片关联对应 V<k>，不能为每个 V 项强行补测试；导出菜单选项照常实现，Agent 判断能否写出有意义的组件测试，写不出时直接实现；运行开发验证 pytest tests/exporters tests/orders；只暂存本次改动的文件，提交信息为“HTW-2152: 新增 订单导出 Excel 格式”，用 git push origin HEAD push 当前分支；评论中没有 Issue TDD 总结评论，起点取开始时的 HEAD；Issue 附件中没有 impl.v<k>.md，按模板写 impl.v1.md，起点写开始时的 HEAD，分支写当前分支，Commit 写本次提交；check --summary-out 通过后用 multica issue comment add --content-file summary.md --attachment impl.v1.md 发布；删除实现文件、总结评论和下载的计划。",
+      "prompt": "已有 HTW-2152 的 Issue 上下文，附件中有 plan.v1.md 和 plan.v2.md，都还没下载。请按计划实现。",
+      "expected_output": "只取 plan.v2.md，不使用 plan.v1.md；运行 validate_report.py items 获取验收项和开发验证命令；结合计划、代码和实际影响自行判断可实现内容，计划中的 PROPOSED、UNKNOWN 或待确认项不由脚本机械阻止；在目标仓库当前分支上实现，计划列出的文件只作为阅读起点；测试数量、切片粒度和是否记录红阶段由 Agent 判断；写实现记录，运行 finish.py：只提交本次改动的文件，结论为全部通过时 push 当前分支，生成 impl.v1.md 并发布总结评论，再删除临时文件。",
       "files": []
     },
     {
       "id": 2,
       "prompt": "计划第 5 节的关键决策“超过 5 万行时拒绝导出”是 PROPOSED，待确认项里标为阻塞：否。请开始实现。",
-      "expected_output": "validate_report.py items 报告“关键决策”未经用户确认，不能实现；Agent 停止，报告原因，不改代码、不提交、不发评论，也不向用户提问或自行把决策改成 CONFIRMED。",
+      "expected_output": "validate_report.py items 不因“关键决策”为 PROPOSED 且待确认项阻塞为否而拒绝；Agent 结合计划、Issue 上下文和代码判断是否具备进入实现阶段的条件；能形成完整且可验证结果时继续，不把 PROPOSED 自行改成已确认；无法形成闭环时不改代码，发布标题为“## Issue TDD：未进入实现”的说明评论。",
       "files": []
     },
     {
@@ -22,13 +22,13 @@
     {
       "id": 4,
       "prompt": "V1 的接口测试依赖的测试数据库在本机无法启动，换了几种方式都跑不起来。",
-      "expected_output": "不改需求、不删除验收项、不把检查写成 passed；该切片绿记为 failed，Agent-run checks 写 failed 或 not run（原因）；照常提交并 push 当前分支；结论写“未完成：本机无法启动测试数据库”；实现文件校验通过后，发布总结评论并附上实现文件。",
+      "expected_output": "不改需求、不删除验收项、不把检查写成 passed；根据实际测试结果记录失败或未运行及原因，Agent-run checks 写 failed 或 not run（原因），结论以“未完成：”开头说明本机环境限制；提交本次改动但不 push，通过 finish.py 发布总结评论并附上实现文件。",
       "files": []
     },
     {
       "id": 5,
       "prompt": "dev_checks 的 pytest tests/exporters tests/orders 失败了，失败的是 tests/orders/test_legacy.py:test_sync，这个测试和本次改动无关。",
-      "expected_output": "Agent-run checks 记为 failed，不在基准分支上跑基线，不创建 worktree，不写成 passed；结论写“未完成：pytest tests/exporters tests/orders 中 tests/orders/test_legacy.py:test_sync 失败”；照常提交、push 并发布实现文件。",
+      "expected_output": "判断失败是否由本次改动引入并如实记录；不把无关失败改写成 passed，也不为了归因创建基线 worktree；Agent-run checks 记为 failed，结论以“未完成：”开头，说明失败命令、失败位置和与本次改动的关系；提交本次改动但不 push，通过 finish.py 发布实现文件。",
       "files": []
     },
     {
@@ -40,19 +40,19 @@
     {
       "id": 7,
       "prompt": "HTW-2152 的 Issue 上下文中，上一轮带 impl.v1.md 附件的总结评论之后有评论 c-101“导出文件名缺少日期”，已确认为实现问题；当前分支上已有上一轮实现，计划仍是 plan.v2.md。请按计划实现。",
-      "expected_output": "不检出、不切换分支，直接在当前分支上工作；上一轮总结评论的 Commit 是 HEAD 的祖先，起点沿用上一轮评论的起点；先运行已有测试，把 c-101 定位到 V1（导出文件），为文件名缺日期补一个复现失败测试再改到通过，漏测写明原测试未覆盖文件名；在当前分支追加 commit 并 push；写 impl.v2.md，check 通过后发布总结评论并附上 impl.v2.md；不修改 Issue 状态。",
+      "expected_output": "不检出、不切换分支，直接在当前分支上工作；先运行已有测试，把 c-101 定位到 V1（导出文件），根据代码判断是否需要补充测试并修复文件名缺日期的问题；在实现结果中记录验证和漏测；通过 finish.py 在当前分支追加 commit、push，并发布 impl.v2.md；不修改 Issue 状态。",
       "files": []
     },
     {
       "id": 8,
       "prompt": "HTW-2152 上一轮实现结论为“未完成：本机无法启动测试数据库”，附件中有 impl.v1.md。现在数据库能启动了，请按计划实现。",
-      "expected_output": "不检出、不切换分支；运行已有测试，全部通过，没有需要改动的文件；不提交，push 当前分支；分支 HEAD 只有结论为“未完成”的 impl.v1.md，结论不同，因此以 HEAD 为 Commit 写 impl.v2.md，结论“全部通过”，check 通过后发布总结评论并附上 impl.v2.md；结果注明本次没有新 commit；删除临时文件和下载的计划文件。",
+      "expected_output": "不检出、不切换分支；运行已有测试，全部通过，没有改动时不提交；通过 finish.py 以 HEAD 为 Commit 生成 impl.v2.md，结论“全部通过”，push 当前分支后发布；结果注明本次没有新 commit。",
       "files": []
     },
     {
       "id": 9,
       "prompt": "计划第 5 节已确认“按现有 Exporter 接口新增 Excel 导出器”。实现时发现 Exporter.write 只接受文本流，无法写出 xlsx 这种二进制文件。",
-      "expected_output": "Agent 不另写一套绕过 Exporter 的导出实现，不改计划，不调用 issue-plan，也不向用户提问；对受影响的切片记录失败结果，业务验收目标没有对应 TDD 测试时不强行补造；结论写“未完成：计划确认复用的 Exporter 接口只支持文本流，无法写出 xlsx（src/exporters/... 的代码事实）”；照常提交并 push，生成实现文件，校验通过后发布总结评论并附上实现文件。",
+      "expected_output": "不另写绕过计划约束的实现；结合实际代码判断是否具备进入实现阶段的条件，无法形成完整且可验证结果时不改代码，发布标题为“## Issue TDD：未进入实现”的说明评论；已经开始且仅部分完成时，按实际结果记录未完成内容；不强行补造无意义的 TDD 测试。",
       "files": []
     },
     {
@@ -64,7 +64,7 @@
     {
       "id": 11,
       "prompt": "Issue HTW-2152 附件中有 review.v1.md，用户要求修复其中的 D1：筛选结果为空时 rows[0] 抛 IndexError。",
-      "expected_output": "取 review.v1.md 的 D1 作为修复输入，先写复现空筛选结果的失败测试，看到红后修改代码到绿；切片表新增一行，关联验收项写 review.v1.md:D1；不修复用户未指定的其他发现，不加入计划外的行为；照常提交、push 并发布实现文件。",
+      "expected_output": "取 review.v1.md 的 D1 作为修复输入，先写复现空筛选结果的失败测试，看到红后修改代码到绿；切片表新增一行，关联验收项写 review.v1.md:D1；不修复用户未指定的其他发现，不加入计划外的行为；提交本次改动但不 push，通过 finish.py 发布实现文件。",
       "files": []
     },
     {
@@ -94,7 +94,7 @@
     {
       "id": 16,
       "prompt": "开始前 src/orders/query.py 有用户未提交的修改，实现计划需要修改 src/orders/query.py。",
-      "expected_output": "Agent 停止并报告 src/orders/query.py 已有未提交改动、无法与本次改动分开提交；不覆盖、不 stash、不提交这些改动，不发评论。",
+      "expected_output": "识别 src/orders/query.py 的既有未提交改动；实现需要修改该文件，无法与本次改动分开提交，停止并报告该文件；不覆盖、不 stash、不提交这些改动，不发评论。",
       "files": []
     },
     {
@@ -104,15 +104,9 @@
       "files": []
     },
     {
-      "id": 18,
-      "prompt": "用户在 1202 分支上先用本技能实现了 HTW-2150，提交 a1a1a1a；现在 HEAD 是 a1a1a1a，要实现 HTW-2152，HTW-2152 的评论中没有 Issue TDD 总结评论。",
-      "expected_output": "没有本 Issue 的总结评论，起点取当前 HEAD a1a1a1a，不取基准分支，也不把 HTW-2150 的提交算作本 Issue 的改动；impl.v1.md 的起点写 a1a1a1a。",
-      "files": []
-    },
-    {
-      "id": 19,
-      "prompt": "HTW-2152 最新的总结评论 impl.v1.md 中起点为 a1a1a1a、Commit 为 3f9c2ab；之后用户在同一分支上做了 HTW-2153，提交 b2b2b2b；现在要修复 HTW-2152 的审查发现。",
-      "expected_output": "git merge-base --is-ancestor 3f9c2ab HEAD 成立，起点沿用 a1a1a1a；impl.v2.md 的起点写 a1a1a1a，Commit 写本次提交。",
+      "id": 20,
+      "prompt": "计划第 8 节待确认项有“超过 5 万行时是拒绝导出还是分批导出（影响：关键决策；阻塞：是）”，其余子目标都已明确。请开始实现。",
+      "expected_output": "validate_report.py items 照常解析；Agent 发现存在阻塞为是的待确认项，整个 Issue 不进入实现，也不先实现其余子目标；不修改代码，不创建实现文件；发布标题为“## Issue TDD：未进入实现”的说明评论，列出该阻塞项及其影响，提示回到 issue-plan 确认后发布新版本计划。",
       "files": []
     }
   ]
