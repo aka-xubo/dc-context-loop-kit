@@ -93,14 +93,18 @@ def parse_body(body: str, errors: List[str]) -> Tuple[Dict[str, List[Finding]], 
         findings[name], reason = parse_axis(name, sections[name], errors)
         if reason:
             skipped[name] = reason
-    ordered = [finding for name in AXES for finding in findings[name]]
+    # 按小节在文件中的出现顺序排列，编号连续性以文件行序为准
+    ordered = [finding for name in sections if name in AXES for finding in findings[name]]
+    malformed = any(line.startswith("- ") and not FINDING_RE.match(line) and not NOT_REVIEWED_RE.match(line)
+                    and line != "- 无" for name in AXES for line in sections.get(name, []))
     seen: Dict[str, int] = {}
     for finding in ordered:
         seen[finding.id] = seen.get(finding.id, 0) + 1
     duplicated = {finding_id for finding_id, count in seen.items() if count > 1}
     for finding_id in sorted(duplicated, key=lambda value: int(value[1:])):
         errors.append(f"发现编号 {finding_id} 重复出现")
-    if not duplicated:
+    # 首行格式错误的发现未计入，此时再查连续性只会误报跳号
+    if not duplicated and not malformed:
         for expected, finding in enumerate(ordered, start=1):
             if finding.id != f"#{expected}":
                 errors.append(f"发现编号应为 #{expected}，实际为 {finding.id}：编号按出现顺序从 #1 开始连续递增")

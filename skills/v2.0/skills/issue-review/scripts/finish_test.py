@@ -201,6 +201,24 @@ class FinishTest(unittest.TestCase):
             with self.subTest(message=message):
                 self.assert_rejected(body, message)
 
+    def test_numbering_follows_section_order_in_file(self):
+        plan_start, defect_start = BODY.index("### 计划\n"), BODY.index("### 缺陷\n")
+        rule_start = BODY.index("### 规范\n")
+        plan = BODY[plan_start:defect_start].replace("#1（", "#A（").replace("#2（", "#B（")
+        defect = BODY[defect_start:rule_start].replace("#3（", "#1（")
+        plan = plan.replace("#A（", "#2（").replace("#B（", "#3（")
+        body = BODY[:plan_start] + defect + plan + BODY[rule_start:]
+        code, result, stderr = self.run_finish(body)
+        self.assertEqual(code, 0, stderr)
+        self.assertEqual([b["id"] for b in result["blocking"]], ["#1", "#2"])
+
+    def test_malformed_first_line_does_not_report_numbering_gap(self):
+        body = replace(BODY, "- #2（P3，超出范围）：", "- #2：")
+        code, _, stderr = self.run_finish(body)
+        self.assertEqual(code, 1)
+        self.assertIn("发现首行必须为", stderr)
+        self.assertNotIn("发现编号应为", stderr)
+
     def test_bad_arguments_are_rejected(self):
         for overrides, message in (({"plan": "plan.md"}, "计划文件名"), ({"impl": "report.md"}, "实现文件名"),
                                    ({"commit": "HEAD"}, "实现 Commit 必须是")):
