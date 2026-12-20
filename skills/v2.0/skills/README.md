@@ -84,7 +84,7 @@ flowchart LR
 
 | 技能 | 时机 | 状态 |
 | --- | --- | --- |
-| `issue-tdd` | 判断可以进入实现后 | `in_progress` |
+| `issue-tdd` | 判断可以进入实现，且要改的文件没有已有改动后 | `in_progress` |
 | `issue-tdd` | 结论为 `全部通过` | `in_review` |
 | `issue-tdd` | 结论为 `未完成`（含 push 失败） | `in_progress` |
 | `issue-review` | 结论为 `有阻塞问题` | `started_2`（返工） |

@@ -70,11 +70,12 @@ def validate_args(args: argparse.Namespace) -> List[str]:
 REWORK_STATUS = "started_2"
 
 
-def multica(*args: str) -> object:
+def multica(*args: str, error: str = "") -> object:
     proc = subprocess.run([os.environ.get("MULTICA_BIN", "multica"), *args, "--output", "json"],
                           capture_output=True, text=True, encoding="utf-8")
     if proc.returncode != 0:
-        raise RuntimeError(f"multica {' '.join(args[:2])} 失败：{(proc.stderr or proc.stdout).strip()}")
+        action = error or f"multica {' '.join(args[:2])}"
+        raise RuntimeError(f"{action}失败：{(proc.stderr or proc.stdout).strip()}")
     try:
         return json.loads(proc.stdout)
     except json.JSONDecodeError:
@@ -92,18 +93,10 @@ def sync_status(issue: str, status: str) -> str:
 
 
 def publish(issue: str, summary: Path, attachment: Optional[Path]) -> object:
-    command = [os.environ.get("MULTICA_BIN", "multica"), "issue", "comment", "add", issue,
-               "--content-file", str(summary)]
+    args = ["issue", "comment", "add", issue, "--content-file", str(summary)]
     if attachment is not None:
-        command += ["--attachment", str(attachment)]
-    command += ["--output", "json"]
-    proc = subprocess.run(command, capture_output=True, text=True, encoding="utf-8")
-    if proc.returncode != 0:
-        raise RuntimeError(f"发布评论失败：{(proc.stderr or proc.stdout).strip()}")
-    try:
-        return json.loads(proc.stdout)
-    except json.JSONDecodeError:
-        return proc.stdout.strip()
+        args += ["--attachment", str(attachment)]
+    return multica(*args, error="发布评论")
 
 
 def main(argv: Optional[List[str]] = None) -> int:
