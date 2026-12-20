@@ -93,11 +93,11 @@ class FinishTest(unittest.TestCase):
         body = replace(BODY, "#1（P1，漏实现）", "#1（P2，漏实现）")
         return replace(body, "#3（P0）", "#3（P2）")
 
-    def test_blocking_findings_move_issue_to_rework(self):
+    def test_blocking_findings_move_issue_to_in_progress(self):
         code, result, stderr = self.run_finish()
         self.assertEqual(code, 0, stderr)
-        self.assertEqual(self.status_call(), ["issue", "status", ISSUE, "started_2", "--no-start", "--output", "json"])
-        self.assertEqual(result["status"], "started_2")
+        self.assertEqual(self.status_call(), ["issue", "status", ISSUE, "in_progress", "--no-start", "--output", "json"])
+        self.assertEqual(result["status"], "in_progress")
 
     def test_status_unchanged_without_blocking_findings_or_when_blocked(self):
         code, result, stderr = self.run_finish(self.non_blocking_body())

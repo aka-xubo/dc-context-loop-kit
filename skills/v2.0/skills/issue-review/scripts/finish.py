@@ -12,7 +12,7 @@
 
 第一种：校验审查记录，按 P0、P1 发现得出结论，生成 review.v<n>.md 和总结评论，发布评论并附上审查文件。
 第二种：发布标题为“## Issue Review：未开始审查”的说明评论，不带附件。
-第一种结论为“有阻塞问题”时，评论发布成功后把 Issue 状态改为 started_2（返工，--no-start）并读回核对；其他情况不改状态。
+第一种结论为“有阻塞问题”时，评论发布成功后把 Issue 状态改为 in_progress（--no-start）并读回核对；其他情况不改状态。
 两种方式结束时都删除本次生成的文件和审查记录文件；给出 --cleanup 时删除该目录。
 
 审查记录文件包含 `### 计划`、`### 缺陷`、`### 规范` 三个小节和 Agent 自定的其他小节，不写标题和头部字段。
@@ -67,7 +67,7 @@ def validate_args(args: argparse.Namespace) -> List[str]:
     return errors
 
 
-REWORK_STATUS = "started_2"
+FAILED_STATUS = "in_progress"
 
 
 def multica(*args: str, error: str = "") -> object:
@@ -166,7 +166,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             })
             result["comment"] = publish(args.issue, summary_path, review_path)
             if fields["结论"] == "有阻塞问题":
-                result["status"] = sync_status(args.issue, REWORK_STATUS)
+                result["status"] = sync_status(args.issue, FAILED_STATUS)
     except RuntimeError as exc:
         result["error"] = str(exc)
         code = 3

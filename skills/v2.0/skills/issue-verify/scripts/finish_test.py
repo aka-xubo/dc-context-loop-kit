@@ -107,11 +107,11 @@ class FinishTest(unittest.TestCase):
         failed = replace(BODY, "  - 实际观察：HTTP 400，响应正文为“不支持的导出格式”", "  - 实际观察：HTTP 500")
         return replace(failed, V3_RESULT, V3_RESULT.replace("结果：通过", "结果：不通过"))
 
-    def test_failed_verification_moves_issue_to_rework(self) -> None:
+    def test_failed_verification_moves_issue_to_in_progress(self) -> None:
         code, result, stderr = self.run_finish(body=self.failed_body())
         self.assertEqual(code, 0, stderr)
-        self.assertEqual(self.status_call(), ["issue", "status", ISSUE, "started_2", "--no-start", "--output", "json"])
-        self.assertEqual(result["status"], "started_2")
+        self.assertEqual(self.status_call(), ["issue", "status", ISSUE, "in_progress", "--no-start", "--output", "json"])
+        self.assertEqual(result["status"], "in_progress")
         self.assertEqual(result["property_readback"], "不通过")
 
     def test_other_conclusions_do_not_change_status(self) -> None:
