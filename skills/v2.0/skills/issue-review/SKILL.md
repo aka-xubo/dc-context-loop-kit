@@ -2,7 +2,7 @@
 name: issue-review
 description: 审查一个 Issue 已完成的实现，找出测试证明不了的问题：与计划不符、测试没覆盖的缺陷、违反仓库规范的写法。按计划、缺陷、规范三个方向给出带依据的发现，发布为带审查文件附件的总结评论。用户要求审查某个已有实现的 Issue 时使用。要求已有 Issue 上下文。
 metadata:
-  version: "2.0.0"
+  version: "1.0.0"
 ---
 
 # Issue Review

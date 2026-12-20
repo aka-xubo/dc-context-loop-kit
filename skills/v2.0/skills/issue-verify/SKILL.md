@@ -2,7 +2,7 @@
 name: issue-verify
 description: 在真实运行环境中验收一个 Issue 已完成的实现：让实现 Commit 跑起来，通过真实接口、命令或页面逐项观察计划中的自动验收项，发布带验收文件的总结评论，并同步验收结论扩展属性。用户要求验收某个 Issue 时使用。要求已有 Issue 上下文。
 metadata:
-  version: "2.0.0"
+  version: "1.0.0"
 ---
 
 # Issue Verify
