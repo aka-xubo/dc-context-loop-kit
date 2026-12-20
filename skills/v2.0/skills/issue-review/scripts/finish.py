@@ -34,7 +34,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from validate_review import blocking_findings, conclusion_of, parse_body, render_review, render_summary  # noqa: E402
+from validate_review import blocking_findings, conclusion_of, level_totals, parse_body, render_review, render_summary  # noqa: E402
 
 PLAN_NAME_RE = re.compile(r"^plan\.v[1-9]\d*\.md$")
 IMPL_NAME_RE = re.compile(r"^impl\.v[1-9]\d*\.md$")
@@ -151,6 +151,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             summary_path = out_dir / "summary.md"
             fields["审查 Commit"] = ", ".join(args.commits)
             fields["结论"] = conclusion_of(findings)
+            fields["级别合计"] = level_totals(findings)
             review_path.write_text(render_review(fields, body), encoding="utf-8")
             summary_fields = {k: v for k, v in fields.items() if k != "审查 Commit"}
             summary_path.write_text(render_summary(review_name, summary_fields, findings, skipped), encoding="utf-8")
@@ -158,7 +159,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             result.update({
                 "review": review_name,
                 "conclusion": fields["结论"],
-                "counts": {axis: len(rows) for axis, rows in findings.items()},
+                "counts": {name: len(rows) for name, rows in findings.items()},
                 "skipped": skipped,
                 "blocking": [{"id": f.id, "level": f.level, "location": f.location, "text": f.text}
                              for f in blocking_findings(findings)],

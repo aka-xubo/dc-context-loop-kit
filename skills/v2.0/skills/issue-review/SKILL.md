@@ -93,7 +93,7 @@ python3 <skill-dir>/scripts/finish.py <issue_no> \
   --cleanup <operation-dir>
 ```
 
-脚本校验审查记录，按 P0、P1 发现得出结论，生成审查文件和总结评论并发布。结论为 `有阻塞问题` 时，评论发布成功后用 `multica issue status <issue_no> started_2 --no-start` 把 Issue 改为返工并读回核对。最后删除临时文件，输出结果 JSON。校验失败时按报错修正 `review-body.md` 后重新运行，不通过删除发现或降低级别来绕过校验。
+脚本校验审查记录，按 P0、P1 发现得出结论，统计级别合计和方向合计，生成审查文件和总结评论并发布。结论为 `有阻塞问题` 时，评论发布成功后用 `multica issue status <issue_no> started_2 --no-start` 把 Issue 改为返工并读回核对。最后删除临时文件，输出结果 JSON。校验失败时按报错修正 `review-body.md` 后重新运行，不通过删除发现或降低级别来绕过校验。
 
 无法开始审查时，把 `--commits`、`--version`、`--body` 换成 `--blocked "<原因和原始错误>"`，脚本发布标题为 `## Issue Review：未开始审查` 的说明评论，不带附件，不改状态。
 

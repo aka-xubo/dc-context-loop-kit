@@ -90,8 +90,8 @@ class FinishTest(unittest.TestCase):
         return path.read_text(encoding="utf-8").splitlines() if path.exists() else None
 
     def non_blocking_body(self) -> str:
-        body = replace(BODY, "R1（P1，漏实现）", "R1（P2，漏实现）")
-        return replace(body, "D1（P0）", "D1（P2）")
+        body = replace(BODY, "#1（P1，漏实现）", "#1（P2，漏实现）")
+        return replace(body, "#3（P0）", "#3（P2）")
 
     def test_blocking_findings_move_issue_to_rework(self):
         code, result, stderr = self.run_finish()
@@ -140,17 +140,26 @@ class FinishTest(unittest.TestCase):
         self.assertEqual(self.published("review"), REVIEW)
         self.assertEqual(self.published("summary"), SUMMARY)
         self.assertEqual(result["conclusion"], "有阻塞问题")
-        self.assertEqual([b["id"] for b in result["blocking"]], ["R1", "D1"])
+        self.assertEqual([b["id"] for b in result["blocking"]], ["#3", "#1"])
+        self.assertEqual(result["counts"], {"计划": 2, "缺陷": 1, "规范": 1})
+        self.assertNotRegex(self.published("review"), r"\b[RDG][1-9]")
         self.assertFalse(self.ops.exists())
 
     def test_conclusion_follows_blocking_findings(self):
-        body = replace(BODY, "R1（P1，漏实现）", "R1（P2，漏实现）")
-        body = replace(body, "D1（P0）", "D1（P2）")
+        code, result, stderr = self.run_finish(self.non_blocking_body())
+        self.assertEqual(code, 0, stderr)
+        self.assertEqual(result["conclusion"], "无阻塞问题")
+        self.assertIn("- 结论：无阻塞问题\n- 级别合计：P0 0 · P1 0 · P2 3 · P3 1", self.published("review"))
+        self.assertIn("### 阻塞问题\n\n- 无", self.published("summary"))
+
+    def test_no_findings_counts_zero(self):
+        body = "### 计划\n\n- 无\n\n### 缺陷\n\n- 无\n\n### 规范\n\n- 无\n"
         code, result, stderr = self.run_finish(body)
         self.assertEqual(code, 0, stderr)
         self.assertEqual(result["conclusion"], "无阻塞问题")
-        self.assertIn("- 结论：无阻塞问题", self.published("review"))
-        self.assertIn("### 阻塞问题\n\n- 无", self.published("summary"))
+        summary = self.published("summary")
+        self.assertIn("- 级别合计：P0 0 · P1 0 · P2 0 · P3 0\n- 方向合计：计划 0 · 缺陷 0 · 规范 0", summary)
+        self.assertIn("### 阻塞问题\n\n- 无", summary)
 
     def test_free_content_under_findings_is_kept(self):
         body = replace(BODY, "  - 修复建议：先写表头，再遍历 rows",
@@ -167,9 +176,10 @@ class FinishTest(unittest.TestCase):
     def test_not_reviewed_axis_is_shown_in_summary(self):
         start = BODY.index("### 规范\n")
         body = BODY[:start] + "### 规范\n\n- 未审查：本次只改测试数据\n"
-        code, _, stderr = self.run_finish(body)
+        code, result, stderr = self.run_finish(body)
         self.assertEqual(code, 0, stderr)
-        self.assertIn("- 规范方向：未审查：本次只改测试数据", self.published("summary"))
+        self.assertIn("- 方向合计：计划 2 · 缺陷 1 · 规范 未审查：本次只改测试数据", self.published("summary"))
+        self.assertEqual(result["skipped"], {"规范": "本次只改测试数据"})
 
     def test_missing_or_empty_axis_is_rejected(self):
         start = BODY.index("### 规范\n")
@@ -178,11 +188,14 @@ class FinishTest(unittest.TestCase):
 
     def test_finding_format_is_checked(self):
         cases = [
-            (replace(BODY, "- D1（P0）：", "- D1："), "发现首行必须为"),
-            (replace(BODY, "  - 位置：`src/exporters/xlsx.py:27`\n", ""), "发现 D1 缺少位置行"),
-            (replace(BODY, "- G1（P2，代码异味）", "- D1（P2，代码异味）"), "发现 D1 不属于“### 规范”"),
-            (replace(BODY, "- G1（P2，代码异味）", "- G1（P1，代码异味）"), "级别不能高于 P2"),
-            (replace(BODY, "- R2（P3，超出范围）", "- R1（P3，超出范围）"), "发现编号 R1 重复出现"),
+            (replace(BODY, "- #3（P0）：", "- #3："), "发现首行必须为"),
+            (replace(BODY, "- #3（P0）：", "- D1（P0）："), "发现首行必须为“- #<n>"),
+            (replace(BODY, "  - 位置：`src/exporters/xlsx.py:27`\n", ""), "发现 #3 缺少位置行"),
+            (replace(BODY, "- #4（P2，代码异味）", "- #4（P1，代码异味）"), "级别不能高于 P2"),
+            (replace(BODY, "- #2（P3，超出范围）", "- #1（P3，超出范围）"), "发现编号 #1 重复出现"),
+            (replace(BODY, "- #2（P3，超出范围）", "- #5（P3，超出范围）"), "发现编号应为 #2，实际为 #5"),
+            (replace(replace(BODY, "- #1（P1，", "- #X（P1，"), "- #2（P3，", "- #1（P3，").replace("- #X（P1，", "- #2（P1，"),
+             "发现编号应为 #1，实际为 #2"),
         ]
         for body, message in cases:
             with self.subTest(message=message):

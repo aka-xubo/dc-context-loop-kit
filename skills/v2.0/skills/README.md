@@ -33,7 +33,7 @@
 为 Issue HTW-2152 整理并发布实施计划。
 按已发布计划继续实现 Issue HTW-2152。
 请审查 Issue HTW-2152 的实现。
-修复 Issue HTW-2152 review.v1.md 中的 D1。
+修复 Issue HTW-2152 review.v1.md 中的 #3。
 请验收 Issue HTW-2152。
 ```
 

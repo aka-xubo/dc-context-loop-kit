@@ -51,19 +51,19 @@
     },
     {
       "id": 9,
-      "prompt": "HTW-2152 最新的 review.v2.md 对应当前实现 Commit，结论为有阻塞问题，包含 D1（P0）、G1（P2）。用户要求继续推进。",
-      "expected_output": "调用 issue-tdd 修复 D1，不自动修复 G1；修复后重新调用 issue-review。",
+      "prompt": "HTW-2152 最新的 review.v2.md 对应当前实现 Commit，结论为有阻塞问题，包含 #3（P0）、#4（P2）。用户要求继续推进。",
+      "expected_output": "调用 issue-tdd 修复 #3，不自动修复 #4；修复后重新调用 issue-review。",
       "files": []
     },
     {
       "id": 10,
-      "prompt": "Multica 线上拉起的 Agent 处理 HTW-2152，最新审查报告 R2 超出计划范围，需要补进计划。",
+      "prompt": "Multica 线上拉起的 Agent 处理 HTW-2152，最新审查报告 #2 超出计划范围，需要补进计划。",
       "expected_output": "不调用 issue-plan，说明需要人工更新计划。",
       "files": []
     },
     {
       "id": 11,
-      "prompt": "HTW-2152 的 verify.v1.md 对应 Commit 3f9c2ab，验收结论为全部通过；issue-tdd 刚修复 D1 并发布 impl.v2.md，Commit 为 7c8d9ef。",
+      "prompt": "HTW-2152 的 verify.v1.md 对应 Commit 3f9c2ab，验收结论为全部通过；issue-tdd 刚修复 #3 并发布 impl.v2.md，Commit 为 7c8d9ef。",
       "expected_output": "把 Issue 的验收结论改为待验收；然后按先审查、后验收调用 issue-review。",
       "files": []
     },

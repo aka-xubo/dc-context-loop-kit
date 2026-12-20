@@ -6,11 +6,10 @@
 - 分支：issue/HTW-2152
 - Commit：3f9c2ab
 - 结论：有阻塞问题
-- 计划方向：2 项，最严重：R1（P1）：format=pdf 时仍走 CSV 导出
-- 缺陷方向：1 项，最严重：D1（P0）：筛选结果为空 → `rows[0]` 抛 IndexError
-- 规范方向：1 项，最严重：G1（P2）：可能的 Duplicated Code：列定义与 CsvExporter 重复
+- 级别合计：P0 1 · P1 1 · P2 1 · P3 1
+- 方向合计：计划 2 · 缺陷 1 · 规范 1
 
 ### 阻塞问题
 
-- R1（P1）：`src/orders/export_controller.py:42`：format=pdf 时仍走 CSV 导出
-- D1（P0）：`src/exporters/xlsx.py:27`：筛选结果为空 → `rows[0]` 抛 IndexError
+- #3（P0，缺陷）：`src/exporters/xlsx.py:27`：筛选结果为空 → `rows[0]` 抛 IndexError
+- #1（P1，计划）：`src/orders/export_controller.py:42`：format=pdf 时仍走 CSV 导出

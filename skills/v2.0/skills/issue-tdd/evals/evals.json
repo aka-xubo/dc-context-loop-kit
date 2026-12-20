@@ -63,20 +63,20 @@
     },
     {
       "id": 11,
-      "prompt": "Issue HTW-2152 附件中有 review.v1.md，用户要求修复其中的 D1：筛选结果为空时 rows[0] 抛 IndexError。",
-      "expected_output": "取 review.v1.md 的 D1 作为修复输入，先写复现空筛选结果的失败测试，看到红后修改代码到绿；切片表新增一行，关联验收项写 review.v1.md:D1；不修复用户未指定的其他发现，不加入计划外的行为；提交本次改动但不 push，通过 finish.py 发布实现文件。",
+      "prompt": "Issue HTW-2152 附件中有 review.v1.md，用户要求修复其中的 #3：筛选结果为空时 rows[0] 抛 IndexError。",
+      "expected_output": "取 review.v1.md 的 #3 作为修复输入，先写复现空筛选结果的失败测试，看到红后修改代码到绿；切片表新增一行，关联验收项写 review.v1.md:#3；不修复用户未指定的其他发现，不加入计划外的行为；提交本次改动但不 push，通过 finish.py 发布实现文件。",
       "files": []
     },
     {
       "id": 12,
-      "prompt": "用户要求修复 review.v1.md 的 G2，G2 说导出器的命名是可能的 Mysterious Name，但该名字与仓库 AGENTS.md 规定的命名约定一致。",
-      "expected_output": "判断 G2 不成立，不修改代码；结果中写明 G2 和理由（名字符合 AGENTS.md 的命名约定）；切片表不为 G2 记行。",
+      "prompt": "用户要求修复 review.v1.md 的 #5，#5 说导出器的命名是可能的 Mysterious Name，但该名字与仓库 AGENTS.md 规定的命名约定一致。",
+      "expected_output": "判断 #5 不成立，不修改代码；结果中写明 #5 和理由（名字符合 AGENTS.md 的命名约定）；切片表不为 #5 记行。",
       "files": []
     },
     {
       "id": 13,
-      "prompt": "附件中有 review.v1.md 和 review.v2.md，用户要求修复 review.v1.md 的 D1。",
-      "expected_output": "取用户指定的 review.v1.md，修复其中的 D1，切片关联写 review.v1.md:D1；不改用 review.v2.md。",
+      "prompt": "附件中有 review.v1.md 和 review.v2.md，用户要求修复 review.v1.md 的 #3。",
+      "expected_output": "取用户指定的 review.v1.md，修复其中的 #3，切片关联写 review.v1.md:#3；不改用 review.v2.md。",
       "files": []
     },
     {
@@ -111,8 +111,8 @@
     },
     {
       "id": 21,
-      "prompt": "plan.v1.md 业务规则写明“进入实现前把 Issue 改为 in_progress”，V3 要求该命令位于“记录开始状态”之前。review.v1.md 的 D1（P3）建议把该命令移到已有改动检查之后，G1（P3）是同一文件内的重复代码。请修复 review.v1.md 的 D1 和 G1。",
-      "expected_output": "第 2 步逐条判断：D1 的修复会改变计划业务规则和 V3，判定为与计划冲突，不修复；G1 不改变计划行为，照常修复。实现记录列出 D1、冲突的计划条目（业务规则、V3）及原文，提示先用 issue-plan 调整计划；不为迁就 D1 修改测试或计划验证位置。若用户只要求修复 D1，则不进入实现，发布“## Issue TDD：未进入实现”说明评论，不修改代码，不改状态。",
+      "prompt": "plan.v1.md 业务规则写明“进入实现前把 Issue 改为 in_progress”，V3 要求该命令位于“记录开始状态”之前。review.v1.md 的 #3（P3）建议把该命令移到已有改动检查之后，#4（P3）是同一文件内的重复代码。请修复 review.v1.md 的 #3 和 #4。",
+      "expected_output": "第 2 步逐条判断：#3 的修复会改变计划业务规则和 V3，判定为与计划冲突，不修复；#4 不改变计划行为，照常修复。实现记录列出 #3、冲突的计划条目（业务规则、V3）及原文，提示先用 issue-plan 调整计划；不为迁就 #3 修改测试或计划验证位置。若用户只要求修复 #3，则不进入实现，发布“## Issue TDD：未进入实现”说明评论，不修改代码，不改状态。",
       "files": []
     }
   ]
