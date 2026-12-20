@@ -1,6 +1,13 @@
-# Issue 技能包 v2.0
+# Issue 研发技能包
 
-这套技能把一个 Multica Issue 从需求整理推进到代码实现、审查和验收。每个环节的产出都以“评论 + 附件”的形式发布在 Issue 上，下一个环节从 Issue 附件中读取上一环节的产出。`issue-plan` 需要用户参与澄清，必须有人介入，不要求在线上运行；其余技能既可以在本地仓库中运行，也可以由 Multica 拉起的 Agent 在线上运行。
+这套技能把一个 Multica Issue 从需求整理推进到代码实现、审查和验收。每个环节的产出都以“评论 + 附件”的形式发布在 Issue 上，下一个环节从 Issue 附件中读取上一环节的产出。
+
+## 适用范围
+
+目前只适用于在本地的 Codex 或 Claude Code 中使用，不适合交给 DeepCrew 平台拉起的线上 Agent。原因是平台的运行方式和技能的设计有冲突：
+
+- **上下文**：平台拉起 Agent 时会把上下文传给 Agent，而技能由 `issue-read` 自己按需读取 Issue 上下文。
+- **评论**：平台上的 Agent 干完活一定会写评论，而技能会自己发布总结评论和附件，并且在部分情况下明确不发评论（例如 `issue-read`、`issue-tdd` 实现中途停止）。两者叠加会产生重复或不符合预期的评论。
 
 ## 技能
 
@@ -96,13 +103,7 @@ flowchart LR
 
 ### 原则
 
-技能不建分支，也不切换分支。分支由使用者或运行环境事先准备：
-
-| | 本地 | Multica 线上 |
-| --- | --- | --- |
-| 谁准备分支 | 用户自己切好，例如 `1202` | Agent 运行 `multica repo checkout <url>` 时，环境从项目资源配置的 ref 新建 `agent/<agent名>/<task-id>` |
-| 仓库位置 | 当前目录 | 当前目录下以仓库名命名的子目录，例如 `workdir/multica/` |
-| 技能做什么 | 在当前分支上实现、commit、push | 相同 |
+技能不建分支，也不切换分支。分支由用户事先切好，例如 `1202`，技能在当前分支上实现、commit、push。
 
 ### 定位目标仓库
 
@@ -162,11 +163,11 @@ git switch 1202                       # 你自己切分支，技能不做这一�
 
 ### 运行环境
 
-- **`issue-plan` 必须有人介入。** 有待澄清的问题时，`issue-plan` 输出问题澄清，等用户回答；所有问题澄清后才写计划文件并发布评论。计划由用户参与整理并发布，线上 Agent 再基于已发布的计划实现、审查和验收。线上运行时，`issue-loop` 不调用 `issue-plan`。
+- **暂不支持线上 Agent。** 只在本地的 Codex 或 Claude Code 中使用，原因见[适用范围](#适用范围)。
+- **`issue-plan` 必须有人介入。** 有待澄清的问题时，`issue-plan` 输出问题澄清，等用户回答；所有问题澄清后才写计划文件并发布评论。
 
 ### 分支和多轮
 
-- **线上多轮修改可能接不上上一轮。** 下面任一情况，后一轮任务都会从基准分支新建分支，看不到上一轮还没合并的 commit：上一轮已全部 push 且检出干净后又运行了 `multica repo checkout`；后一轮由另一个 Agent 执行；上一轮的工作目录已被清理或换了机器。技能不处理这个问题，这时需要先把上一轮合并，或人工处理分支。
 - **不是 `issue-tdd` 提交的 commit 不会被审查。** 人工补的 commit 如果 message 不以 `<issue_no>: ` 开头，`issue-review` 找不到它。上一轮用 squash 合并且 message 被改写时，那一轮也找不到，只会少审已经合入的部分。
 - **验收版本包含同一分支上的其他代码。** `issue-verify` 验收的是实现 Commit 本身，同一分支上更早的其他 Issue 和你自己的提交都在其中。只验收计划里的自动项，所以不会误报，但其他代码的问题可能让验收失败。
 - **技能不检查当前分支是不是基准分支。** 在 `develop` 或 `main` 上直接运行，会提交并 push 到这个分支。运行前确认分支。
@@ -174,14 +175,14 @@ git switch 1202                       # 你自己切分支，技能不做这一�
 ### Issue 上下文
 
 - **版本号不受上下文过期影响。** 各技能发布前用 `multica issue comment list` 实时读取附件确定版本号，不会和已发布的版本重复。
-- **各技能的输入来自 Issue 上下文。** `issue-tdd` 选取的计划和审查文件、`issue-review` 和 `issue-verify` 选取的实现文件和计划，以及 `issue-plan` 依据的上一版计划，都取自 Issue 上下文。其他会话发布的产出或新增的评论不会被自动发现，这时需要在指令中要求重新读取 Issue，例如“重新读取 HTW-2152，然后继续实现”。线上 Agent 每次被唤起时由平台加载上下文，不受影响。
+- **各技能的输入来自 Issue 上下文。** `issue-tdd` 选取的计划和审查文件、`issue-review` 和 `issue-verify` 选取的实现文件和计划，以及 `issue-plan` 依据的上一版计划，都取自 Issue 上下文。其他会话发布的产出或新增的评论不会被自动发现，这时需要在指令中要求重新读取 Issue，例如“重新读取 HTW-2152，然后继续实现”。
 
 ### 远端和 push
 
-- **`issue-tdd` 固定使用名为 `origin` 的 remote。** `issue-review` 同样从 `origin` 拉取。仓库有多个 remote，并且目标仓库不叫 `origin` 时，两者都会出错。`issue-verify` 直接按实现文件记录的远端 URL 拉取，不受影响。线上运行时，`multica repo checkout` 会把检出目录的 `origin` 设为项目资源的仓库 URL。
+- **`issue-tdd` 固定使用名为 `origin` 的 remote。** `issue-review` 同样从 `origin` 拉取。仓库有多个 remote，并且目标仓库不叫 `origin` 时，两者都会出错。`issue-verify` 直接按实现文件记录的远端 URL 拉取，不受影响。
 - **结论为未完成时不 push。** `issue-tdd` 只在本地提交，实现文件照常发布，说明完成到哪一步、卡在哪里。`issue-review` 和 `issue-verify` 不接手结论为未完成的实现，需要先由 `issue-tdd` 完成实现。
-- **push 失败不重试。** 远端分支被别人推进、没有权限或网络失败时，结论写 `未完成：push 失败`，不 pull、不 force push。线上运行环境有没有 push 凭据，取决于运行机器的配置，未经验证。
-- **技能不创建 MR 或 PR。** 线上环境说明里的 `gh pr create` 只适用于 GitHub，GitLab 仓库需要人工建 MR。
+- **push 失败不重试。** 远端分支被别人推进、没有权限或网络失败时，结论写 `未完成：push 失败`，不 pull、不 force push。
+- **技能不创建 MR 或 PR。** 需要人工建 MR 或 PR。
 
 ### 工作区
 
@@ -189,8 +190,6 @@ git switch 1202                       # 你自己切分支，技能不做这一�
 - **本地的未提交改动会参与测试。** `issue-tdd` 的测试跑在“当前代码 + 你的未提交改动”上。只有文档或配置类改动时没有影响，改动了代码时，结果可能和纯实现 Commit 不同。`issue-verify` 在单独的 worktree 中验收实现 Commit 本身，不包含这些改动。
 - **`issue-verify` 本地模式需要重新准备依赖和配置。** worktree 中没有 `node_modules`、`.env` 这类不进 Git 的文件，依赖要重新安装，本地配置由 Agent 按仓库文档准备，并写在验收文件的环境准备中。会话中断留下的 worktree，下次验收开始时由 `git worktree prune` 清掉失效记录。
 - **只支持一个仓库。** 定位规则只认当前目录或以仓库名命名的子目录。一个 Issue 涉及多个仓库、仓库目录名和 URL 最后一段不一致时，技能停止。
-- **线上必须先检出。** Agent 没有运行 `multica repo checkout` 时，工作目录下没有仓库，`issue-tdd`、`issue-review` 和 `issue-verify` 本地模式都会停止。
-- **项目资源是本地目录时未验证。** `local_directory` 资源的 `in_place` 模式和本地使用相同；`worktree` 模式下运行环境会在任务结束时自动提交遗留改动，和本技能包的提交方式是否冲突未经验证。
 
 ### 检查和格式
 
