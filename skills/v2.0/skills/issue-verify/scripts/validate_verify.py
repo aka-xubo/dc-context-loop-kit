@@ -235,8 +235,6 @@ def render_summary(result: Dict[str, object]) -> str:
         f"- 计划：{result['plan']}",
         f"- 实现：{result['impl']}",
         f"- Commit：{result['commit']}",
-        f"- 环境：{result['environment']}",
-        f"- 版本：{result.get('version') or '未验收'}",
         f"- 结论：{result['conclusion']}",
     ]
     if result.get("blocked_reason"):
@@ -244,10 +242,8 @@ def render_summary(result: Dict[str, object]) -> str:
     rows.append(f"- 自动验收项：{counts['passed']}/{total} 通过")
     if result.get("manual"):
         rows.append(f"- 人工或未知验收项：{result['manual']} 项，本技能未执行，需要人工验收")
-    rows += ["", "### 不通过", ""]
-    if counts["failed"] == 0:
-        rows.append("- 无")
-    else:
+    if counts["failed"]:
+        rows += ["", "### 不通过项", ""]
         for failure in counts["failures"]:
             rows.append(f"- {failure['id']}：{failure['text']}：{failure['observed']}")
     return "\n".join(rows) + "\n"
