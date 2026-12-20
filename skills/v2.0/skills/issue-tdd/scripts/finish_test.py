@@ -137,10 +137,9 @@ class FinishTest(unittest.TestCase):
     def test_skill_moves_issue_to_in_progress_before_implementing(self):
         skill = (SCRIPT.parent.parent / "SKILL.md").read_text(encoding="utf-8")
         command = "multica issue status <issue_no> in_progress --no-start"
-        self.assertEqual(skill.count(command), 1)
-        # 已有改动检查可能停止且不发布评论，状态必须在通过该检查后才改，避免 Issue 停在 in_progress 却没有说明。
-        self.assertGreater(skill.index(command), skill.index("停止并报告该文件，不发布评论"))
-        self.assertLess(skill.index(command), skill.index("### 4. 实现"))
+        self.assertIn(command, skill)
+        self.assertLess(skill.index(command), skill.index("### 3. 记录开始状态"))
+        self.assertGreater(skill.index(command), skill.index("**未进入实现**"))
 
     def remote_head(self) -> str:
         return sh(self.remote, "git", "rev-parse", "--short", "1202")

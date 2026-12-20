@@ -83,6 +83,14 @@ multica issue comment add <issue_no> \
 
 发布后删除本次生成的临时文件，结束本次运行。
 
+**进入实现**：把 Issue 状态改为 `in_progress`，`--no-start` 避免触发 Agent 运行：
+
+```bash
+multica issue status <issue_no> in_progress --no-start --output json
+```
+
+命令失败时报告原始错误，继续实现。未进入实现时不改状态。
+
 ### 3. 记录开始状态
 
 在目标仓库中记下已有改动：
@@ -91,15 +99,7 @@ multica issue comment add <issue_no> \
 git status --porcelain
 ```
 
-列出的文件是开始前已有的改动，例如用户为自己的工作流程修改、但不提交的文件。本次运行不暂存、不提交、不 stash、不覆盖它们。结合计划和代码判断要修改的文件，其中有已有改动的文件时，无法把已有改动和本次改动分开提交，停止并报告该文件，不发布评论，也不改状态。
-
-**进入实现**：通过上面的检查后，把 Issue 状态改为 `in_progress`，`--no-start` 避免触发 Agent 运行：
-
-```bash
-multica issue status <issue_no> in_progress --no-start --output json
-```
-
-命令失败时报告原始错误，继续实现。未进入实现时不改状态。实现中途才发现要修改有已有改动的文件时，同样停止并报告，并说明 Issue 状态停在 `in_progress`，需要人工调整。
+列出的文件是开始前已有的改动，例如用户为自己的工作流程修改、但不提交的文件。本次运行不暂存、不提交、不 stash、不覆盖它们。实现需要修改其中某个文件时，无法把已有改动和本次改动分开提交，停止并报告该文件，不发布评论。
 
 ### 4. 实现
 
@@ -171,6 +171,6 @@ python3 <skill-dir>/scripts/finish.py <issue_no> \
 
 ## 边界
 
-- 不更新 Issue 字段；状态只使用 `in_progress` 和 `in_review`，改法见第 3 步和第 6 步；
+- 不更新 Issue 字段；状态只使用 `in_progress` 和 `in_review`，改法见第 2 步和第 6 步；
 - 不擅自改变业务目标，不把评论中的计划外要求直接加入实现；
 - 不重构本次改动以外的代码。
