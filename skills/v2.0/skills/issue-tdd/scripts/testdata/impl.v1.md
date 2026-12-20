@@ -3,7 +3,6 @@
 - 计划：plan.v2.md
 - 远端：https://git.example.com/shop/orders.git
 - 分支：agent/dino/e1b255c12773
-- 起点：a1b2c3d
 - Commit：3f9c2ab
 - 结论：全部通过
 

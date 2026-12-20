@@ -80,7 +80,7 @@ skills/v2.0/skills/
 
 按 Agent 宿主协议选择 skills 根目录，例如 `.agents/skills/`、`.codex/skills/` 或 `.claude/skills/`，把上面六个 `issue-*` 目录直接平铺到该目录下，不增加包装层。安装副本不是源码，不提交到 Git。
 
-技能依赖 `multica` CLI 读写 Issue，校验脚本需要 `python3`。各技能的校验脚本测试在对应的 `scripts/` 目录用 `python3 -m unittest` 运行。
+技能依赖 `multica` CLI 读写 Issue，校验脚本需要 `python3`。各技能的校验脚本测试在对应的 `scripts/` 目录用 `python3 -m unittest discover -p '*_test.py'` 运行。
 
 ## 1.0 技能包
 
