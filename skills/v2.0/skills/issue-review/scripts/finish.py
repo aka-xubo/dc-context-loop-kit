@@ -74,7 +74,7 @@ def multica(*args: str, error: str = "") -> object:
     proc = subprocess.run([os.environ.get("MULTICA_BIN", "multica"), *args, "--output", "json"],
                           capture_output=True, text=True, encoding="utf-8")
     if proc.returncode != 0:
-        action = error or f"multica {' '.join(args[:2])}"
+        action = error or f"multica {' '.join(args[:2])} "
         raise RuntimeError(f"{action}失败：{(proc.stderr or proc.stdout).strip()}")
     try:
         return json.loads(proc.stdout)

@@ -134,12 +134,34 @@ class FinishTest(unittest.TestCase):
         self.assertIn("读回不一致", result["error"])
         self.assertEqual(result["comment"], {"id": "c-1"})
 
-    def test_skill_moves_issue_to_in_progress_before_implementing(self):
-        skill = (SCRIPT.parent.parent / "SKILL.md").read_text(encoding="utf-8")
+    def skill(self) -> str:
+        return (SCRIPT.parent.parent / "SKILL.md").read_text(encoding="utf-8")
+
+    def step(self, skill: str, title: str) -> str:
+        start = skill.index(title)
+        return skill[start:skill.index("\n### ", start + 1)]
+
+    def test_skill_moves_issue_to_in_progress_after_deciding_to_implement(self):
+        skill = self.skill()
         command = "multica issue status <issue_no> in_progress --no-start"
-        self.assertIn(command, skill)
-        self.assertLess(skill.index(command), skill.index("### 3. 记录开始状态"))
+        self.assertEqual(skill.count(command), 1)
+        self.assertIn(command, self.step(skill, "### 2. 判断能否实现"))
         self.assertGreater(skill.index(command), skill.index("**未进入实现**"))
+
+    def test_overlap_with_existing_changes_is_decided_in_step_2(self):
+        skill = self.skill()
+        step2 = self.step(skill, "### 2. 判断能否实现")
+        self.assertIn("git status --porcelain", step2)
+        self.assertLess(step2.index("git status --porcelain"), step2.index("**未进入实现**"))
+        self.assertIn("列出冲突文件", step2[:step2.index("**未进入实现**")])
+        self.assertNotIn("停止并报告该文件", self.step(skill, "### 3. 记录开始状态"))
+
+    def test_mid_implementation_conflict_reports_status_left_in_progress(self):
+        skill = self.skill()
+        step4 = self.step(skill, "### 4. 实现") + self.step(skill, "#### 停止条件")
+        self.assertIn("已有改动", step4)
+        self.assertIn("状态停在 `in_progress`", step4)
+        self.assertIn("人工调整", step4)
 
     def remote_head(self) -> str:
         return sh(self.remote, "git", "rev-parse", "--short", "1202")

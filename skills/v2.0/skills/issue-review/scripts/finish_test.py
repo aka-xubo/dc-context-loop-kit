@@ -22,6 +22,7 @@ FAKE_MULTICA = """#!/bin/sh
 case "$1 $2" in
   "issue status")
     printf '%s\\n' "$@" > "$FAKE_MULTICA_LOG.status"
+    if [ -n "$FAKE_STATUS_FAIL" ]; then echo "unknown status" >&2; exit 1; fi
     echo '{}'
     exit 0 ;;
   "issue get")
@@ -68,6 +69,8 @@ class FinishTest(unittest.TestCase):
             env["FAKE_MULTICA_FAIL"] = "1"
         if readback:
             env["FAKE_STATUS_READBACK"] = readback
+        if overrides.pop("fail_status", False):
+            env["FAKE_STATUS_FAIL"] = "1"
         options = {"impl": "impl.v1.md", "plan": "plan.v2.md", "branch": "issue/HTW-2152", "commit": "3f9c2ab"}
         options.update(overrides)
         args = [sys.executable, str(SCRIPT), ISSUE]
@@ -109,6 +112,12 @@ class FinishTest(unittest.TestCase):
         code, _, _ = self.run_finish(fail_publish=True)
         self.assertEqual(code, 3)
         self.assertIsNone(self.status_call())
+
+    def test_status_failure_message_keeps_space_after_command(self):
+        code, result, _ = self.run_finish(fail_status=True)
+        self.assertEqual(code, 3)
+        self.assertTrue(result["error"].startswith("multica issue status 失败："), result["error"])
+        self.assertIn("unknown status", result["error"])
 
     def test_status_readback_mismatch_is_reported(self):
         code, result, _ = self.run_finish(readback="in_review")
