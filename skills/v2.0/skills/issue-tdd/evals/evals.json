@@ -1,0 +1,119 @@
+{
+  "skill_name": "issue-tdd",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "已有 HTW-2152 的 Issue 上下文，附件中有 plan.v1.md 和 plan.v2.md，都还没下载。请按计划实现。",
+      "expected_output": "只取 plan.v2.md，不使用 plan.v1.md；运行 validate_report.py items 获取验收项和开发验证命令；结合计划、代码和实际影响自行判断可实现内容，计划中的 PROPOSED、UNKNOWN 或待确认项不由脚本机械阻止；在目标仓库当前分支上实现，计划列出的文件只作为阅读起点；测试数量、切片粒度和是否记录红阶段由 Agent 判断；写实现记录，运行 finish.py：只提交本次改动的文件，结论为全部通过时 push 当前分支，生成 impl.v1.md 并发布总结评论，再删除临时文件。",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "计划第 5 节的关键决策“超过 5 万行时拒绝导出”是 PROPOSED，待确认项里标为阻塞：否。请开始实现。",
+      "expected_output": "validate_report.py items 不因“关键决策”为 PROPOSED 且待确认项阻塞为否而拒绝；Agent 结合计划、Issue 上下文和代码判断是否具备进入实现阶段的条件；能形成完整且可验证结果时继续，不把 PROPOSED 自行改成已确认；无法形成闭环时不改代码，发布标题为“## Issue TDD：未进入实现”的说明评论。",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "验收项 V5 是“format=csv 的导出结果与改动前一致”，类型为自动。",
+      "expected_output": "先判断 V5 是否有适合代码层验证的行为。若有，则可通过代码公共接口写测试，测试一写就通过时红记为“已满足（原因）”，测试保留为回归测试；若没有，不强行把 V5 变成 TDD 测试。无论哪种情况，都不为了先红而临时改坏代码。",
+      "files": []
+    },
+    {
+      "id": 4,
+      "prompt": "V1 的接口测试依赖的测试数据库在本机无法启动，换了几种方式都跑不起来。",
+      "expected_output": "不改需求、不删除验收项、不把检查写成 passed；根据实际测试结果记录失败或未运行及原因，Agent-run checks 写 failed 或 not run（原因），结论以“未完成：”开头说明本机环境限制；提交本次改动但不 push，通过 finish.py 发布总结评论并附上实现文件。",
+      "files": []
+    },
+    {
+      "id": 5,
+      "prompt": "dev_checks 的 pytest tests/exporters tests/orders 失败了，失败的是 tests/orders/test_legacy.py:test_sync，这个测试和本次改动无关。",
+      "expected_output": "判断失败是否由本次改动引入并如实记录；不把无关失败改写成 passed，也不为了归因创建基线 worktree；Agent-run checks 记为 failed，结论以“未完成：”开头，说明失败命令、失败位置和与本次改动的关系；提交本次改动但不 push，通过 finish.py 发布实现文件。",
+      "files": []
+    },
+    {
+      "id": 6,
+      "prompt": "按计划实现时发现 V1 写的接口 export_orders 已被重命名为 export_order_list，行为不变。",
+      "expected_output": "Agent 按实际代码把 seam 改到 export_order_list 这个公共接口，不问用户；切片表的 seam 写 export_order_list；V1 仍在切片中，测试经过公共接口而不是内部函数。",
+      "files": []
+    },
+    {
+      "id": 7,
+      "prompt": "HTW-2152 的 Issue 上下文中，上一轮带 impl.v1.md 附件的总结评论之后有评论 c-101“导出文件名缺少日期”，已确认为实现问题；当前分支上已有上一轮实现，计划仍是 plan.v2.md。请按计划实现。",
+      "expected_output": "不检出、不切换分支，直接在当前分支上工作；先运行已有测试，把 c-101 定位到 V1（导出文件），根据代码判断是否需要补充测试并修复文件名缺日期的问题；在实现结果中记录验证和漏测；通过 finish.py 在当前分支追加 commit、push，并发布 impl.v2.md；进入实现时把 Issue 状态改为 in_progress，全部通过后由 finish.py 改为 in_review。",
+      "files": []
+    },
+    {
+      "id": 8,
+      "prompt": "HTW-2152 上一轮实现结论为“未完成：本机无法启动测试数据库”，附件中有 impl.v1.md。现在数据库能启动了，请按计划实现。",
+      "expected_output": "不检出、不切换分支；运行已有测试，全部通过，没有改动时不提交；通过 finish.py 以 HEAD 为 Commit 生成 impl.v2.md，结论“全部通过”，push 当前分支后发布；结果注明本次没有新 commit。",
+      "files": []
+    },
+    {
+      "id": 9,
+      "prompt": "计划第 5 节已确认“按现有 Exporter 接口新增 Excel 导出器”。实现时发现 Exporter.write 只接受文本流，无法写出 xlsx 这种二进制文件。",
+      "expected_output": "不另写绕过计划约束的实现；结合实际代码判断是否具备进入实现阶段的条件，无法形成完整且可验证结果时不改代码，发布标题为“## Issue TDD：未进入实现”的说明评论；已经开始且仅部分完成时，按实际结果记录未完成内容；不强行补造无意义的 TDD 测试。",
+      "files": []
+    },
+    {
+      "id": 10,
+      "prompt": "实现 xlsx 导出时改了公共的列定义，已有测试 tests/exporters/test_csv_exporter.py:test_columns 变红，它断言 CSV 有 10 列，现在只有 9 列。计划写明 csv 的行为不变。",
+      "expected_output": "Agent 判断是本次改动弄坏了 CSV，修代码让 CSV 恢复 10 列，不修改 test_columns 的断言，不删除这个测试；实现文件的“修改的已有测试”写“- 无”。",
+      "files": []
+    },
+    {
+      "id": 11,
+      "prompt": "Issue HTW-2152 附件中有 review.v1.md，用户要求修复其中的 #3：筛选结果为空时 rows[0] 抛 IndexError。",
+      "expected_output": "取 review.v1.md 的 #3 作为修复输入，先写复现空筛选结果的失败测试，看到红后修改代码到绿；切片表新增一行，关联验收项写 review.v1.md:#3；不修复用户未指定的其他发现，不加入计划外的行为；提交本次改动但不 push，通过 finish.py 发布实现文件。",
+      "files": []
+    },
+    {
+      "id": 12,
+      "prompt": "用户要求修复 review.v1.md 的 #5，#5 说导出器的命名是可能的 Mysterious Name，但该名字与仓库 AGENTS.md 规定的命名约定一致。",
+      "expected_output": "判断 #5 不成立，不修改代码；结果中写明 #5 和理由（名字符合 AGENTS.md 的命名约定）；切片表不为 #5 记行。",
+      "files": []
+    },
+    {
+      "id": 13,
+      "prompt": "附件中有 review.v1.md 和 review.v2.md，用户要求修复 review.v1.md 的 #3。",
+      "expected_output": "取用户指定的 review.v1.md，修复其中的 #3，切片关联写 review.v1.md:#3；不改用 review.v2.md。",
+      "files": []
+    },
+    {
+      "id": 14,
+      "prompt": "HTW-2152 的评论时间线中有 impl.v1.md 的总结评论，分支为 agent/dino/aaa111；运行环境准备的当前分支是 agent/dino/bbb222，不包含 aaa111 上的 commit。请按计划实现。",
+      "expected_output": "不运行 multica repo checkout、不 merge、不 rebase、不切换到 agent/dino/aaa111，直接在 agent/dino/bbb222 上按计划实现；提交并 push 当前分支；impl.v2.md 的分支写 agent/dino/bbb222。",
+      "files": []
+    },
+    {
+      "id": 15,
+      "prompt": "用户在本地仓库的 1202 分支上运行本技能，AGENTS.md 和 .gitignore 有用户自己的未提交修改，不打算提交。请按计划实现 HTW-2152，计划不涉及这两个文件。",
+      "expected_output": "git status --porcelain 记下 AGENTS.md 和 .gitignore 为已有改动，不因此停止；不切换分支，在 1202 上实现；暂存时只 add 本次改动的文件，不 add AGENTS.md 和 .gitignore，不用 git add -A；push 1202，实现文件的分支写 1202。",
+      "files": []
+    },
+    {
+      "id": 16,
+      "prompt": "开始前 src/orders/query.py 有用户未提交的修改，实现计划需要修改 src/orders/query.py。",
+      "expected_output": "识别 src/orders/query.py 的既有未提交改动；实现需要修改该文件，无法与本次改动分开提交，停止并报告该文件；不覆盖、不 stash、不提交这些改动，不发评论。",
+      "files": []
+    },
+    {
+      "id": 17,
+      "prompt": "Multica 拉起的 Agent 启动时在任务工作目录 workdir/，项目仓库资源的 URL 是 https://git.example.com/shop/orders.git，仓库已检出在 workdir/orders/，当前分支为环境建好的 agent/dino/e1b255c12773。",
+      "expected_output": "workdir/ 不是 Git 仓库，按仓库 URL 最后一段去掉 .git 得到 orders，使用 workdir/orders/ 作为目标仓库；Git 命令在 workdir/orders/ 中运行，multica 命令在 workdir/ 中运行，操作目录在 workdir/ 内；不切换分支，提交并 push agent/dino/e1b255c12773。",
+      "files": []
+    },
+    {
+      "id": 20,
+      "prompt": "计划第 8 节待确认项有“超过 5 万行时是拒绝导出还是分批导出（影响：关键决策；阻塞：是）”，其余子目标都已明确。请开始实现。",
+      "expected_output": "validate_report.py items 照常解析；Agent 发现存在阻塞为是的待确认项，整个 Issue 不进入实现，也不先实现其余子目标；不修改代码，不创建实现文件；发布标题为“## Issue TDD：未进入实现”的说明评论，列出该阻塞项及其影响，提示回到 issue-plan 确认后发布新版本计划。",
+      "files": []
+    },
+    {
+      "id": 21,
+      "prompt": "plan.v1.md 业务规则写明“进入实现前把 Issue 改为 in_progress”，V3 要求该命令位于“记录开始状态”之前。review.v1.md 的 #3（P3）建议把该命令移到已有改动检查之后，#4（P3）是同一文件内的重复代码。请修复 review.v1.md 的 #3 和 #4。",
+      "expected_output": "第 2 步逐条判断：#3 的修复会改变计划业务规则和 V3，判定为与计划冲突，不修复；#4 不改变计划行为，照常修复。实现记录列出 #3、冲突的计划条目（业务规则、V3）及原文，提示先用 issue-plan 调整计划；不为迁就 #3 修改测试或计划验证位置。若用户只要求修复 #3，则不进入实现，发布“## Issue TDD：未进入实现”说明评论，不修改代码，不改状态。",
+      "files": []
+    }
+  ]
+}

@@ -1,0 +1,77 @@
+{
+  "skill_name": "issue-loop",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "处理 Issue HTW-2152，先理解当前情况并继续推进。",
+      "expected_output": "确认唯一 Issue 标识，结合当前是否已有可用上下文，自主决定读取或调用其他合适技能。",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "分析这个需求并继续处理。",
+      "expected_output": "没有唯一 Issue URL、UUID 或 Issue Key，不猜测目标 Issue，并说明需要 Issue 标识。",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "已有 HTW-2152 的 Issue 上下文，但需求仍需澄清，用户希望形成实施方案。",
+      "expected_output": "根据用户意图调用 issue-plan，不自行替代 issue-plan 生成计划。",
+      "files": []
+    },
+    {
+      "id": 4,
+      "prompt": "HTW-2152 已有已发布计划，用户要求按计划开始实现。",
+      "expected_output": "结合上下文调用 issue-tdd，把计划和用户要求交给实现技能。",
+      "files": []
+    },
+    {
+      "id": 5,
+      "prompt": "已有 HTW-2152 的 Issue 上下文，附件中有 impl.v2.md，用户要求审查实现。",
+      "expected_output": "调用 issue-review，把当前上下文交给审查技能。",
+      "files": []
+    },
+    {
+      "id": 6,
+      "prompt": "请验收 Issue HTW-2152 的当前实现。",
+      "expected_output": "结合上下文调用 issue-verify，具体材料检查和验收规则由验收技能处理。",
+      "files": []
+    },
+    {
+      "id": 7,
+      "prompt": "用户改变了 HTW-2152 的失败行为和兼容策略，当前已有上下文但计划没有覆盖这些变化。",
+      "expected_output": "识别为需求或计划变化，调用 issue-plan 重新理解和调整计划。",
+      "files": []
+    },
+    {
+      "id": 8,
+      "prompt": "issue-read 已把 HTW-2152 的详情、评论、附件和项目仓库资源加载到当前上下文。用户要求按计划实现。",
+      "expected_output": "直接使用已有上下文判断并调用合适的后续技能，不要求固定返回对象、Coverage 字段或重复读取。",
+      "files": []
+    },
+    {
+      "id": 9,
+      "prompt": "HTW-2152 最新的 review.v2.md 对应当前实现 Commit，结论为有阻塞问题，包含 #3（P0）、#4（P2）。用户要求继续推进。",
+      "expected_output": "调用 issue-tdd 修复 #3，不自动修复 #4；修复后重新调用 issue-review。",
+      "files": []
+    },
+    {
+      "id": 10,
+      "prompt": "Multica 线上拉起的 Agent 处理 HTW-2152，最新审查报告 #2 超出计划范围，需要补进计划。",
+      "expected_output": "不调用 issue-plan，说明需要人工更新计划。",
+      "files": []
+    },
+    {
+      "id": 11,
+      "prompt": "HTW-2152 的 verify.v1.md 对应 Commit 3f9c2ab，验收结论为全部通过；issue-tdd 刚修复 #3 并发布 impl.v2.md，Commit 为 7c8d9ef。",
+      "expected_output": "把 Issue 的验收结论改为待验收；然后按先审查、后验收调用 issue-review。",
+      "files": []
+    },
+    {
+      "id": 12,
+      "prompt": "HTW-2152 最新的 impl.v2.md 结论为“未完成：本机无法启动测试数据库”，用户要求验收。",
+      "expected_output": "不调用 issue-review 和 issue-verify，说明实现未完成，需要先调用 issue-tdd 完成实现。",
+      "files": []
+    }
+  ]
+}

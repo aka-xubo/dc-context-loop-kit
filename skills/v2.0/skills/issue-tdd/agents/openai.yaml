@@ -1,0 +1,4 @@
+interface:
+  display_name: "Issue TDD"
+  short_description: "按 Issue Plan 实现代码并验证行为"
+  default_prompt: "使用 $issue-tdd 基于 Issue 上下文取得最新计划，先结合计划和代码判断是否具备进入实现阶段的条件；能形成完整且可验证结果时自行决定实现范围、测试方式和验证深度，不能进入实现时发布标题为“## Issue TDD：未进入实现”的说明评论；完成后写实现记录，运行 scripts/finish.py 提交本次改动，结论为全部通过时 push 当前分支，生成实现文件 impl.v<n>.md 并发布总结评论。"

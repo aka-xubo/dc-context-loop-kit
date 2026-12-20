@@ -1,0 +1,4 @@
+interface:
+  display_name: "Issue Plan"
+  short_description: "基于 Issue 上下文生成计划并给出三项评分"
+  default_prompt: "使用 $issue-plan 基于 Issue 上下文识别影响方案的缺口，按需调研代码、设计方案并向用户确认会改变目标、范围、行为或兼容性的事项；生成计划文件，填写清晰度、复杂度、可验证性三项模型评分及依据，发布计划附件和总结评论，并更新 Issue 的三个评分字段。"

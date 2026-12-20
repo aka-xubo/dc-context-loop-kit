@@ -1,0 +1,95 @@
+{
+  "skill_name": "issue-review",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "请审查 Issue HTW-2152 的实现。附件中有 plan.v2.md、impl.v1.md 和 impl.v2.md。",
+      "expected_output": "取版本最大的 impl.v2.md 及其计划字段指向的计划；git fetch origin <分支>，确认 Commit 在 origin/<分支> 上，用 git log --grep \"^HTW-2152: \" 找出本 Issue 的 commit；完成计划、缺陷、规范三个方向；把审查记录交给 finish.py，生成 review.v1.md 并发布总结评论，最后删除操作目录。",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "实现文件指向 plan.v2.md，但 Issue 附件中没有这份计划。请审查实现。",
+      "expected_output": "停止并报告缺少计划，不审查，不发布评论。",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "实现文件结论为“未完成：本机无法启动测试数据库”，用户要求审查。",
+      "expected_output": "不审查，停止并报告实现未完成，不发布评论。",
+      "files": []
+    },
+    {
+      "id": 4,
+      "prompt": "实现文件记录的 Commit 是 3f9c2ab，但实现分支之后又有新的提交。请审查。",
+      "expected_output": "确认 3f9c2ab 在 origin/<分支> 上后，只在 3f9c2ab 的历史中找本 Issue 的 commit，不审查分支上更新的提交；审查文件 Commit 写 3f9c2ab。",
+      "files": []
+    },
+    {
+      "id": 5,
+      "prompt": "git fetch origin <分支> 失败。",
+      "expected_output": "无法开始审查，用 finish.py --blocked 发布“## Issue Review：未开始审查”的说明评论，原因写 fetch 失败和原始错误，不带附件。",
+      "files": []
+    },
+    {
+      "id": 6,
+      "prompt": "fetch 成功，但实现 Commit 不在 origin/<分支> 上。",
+      "expected_output": "无法开始审查，用 finish.py --blocked 发布说明评论，原因写 Commit 不在远端分支上，不生成审查文件。",
+      "files": []
+    },
+    {
+      "id": 7,
+      "prompt": "在实现 Commit 的历史中找不到 message 以“HTW-2152: ”开头的 commit。",
+      "expected_output": "无法开始审查，用 finish.py --blocked 发布说明评论，原因写找不到本 Issue 的 commit，不改用其他范围，不虚构发现。",
+      "files": []
+    },
+    {
+      "id": 8,
+      "prompt": "分支 1218 上依次有：HTW-2152 上一轮已合入 develop 的 A1、别人合入的 X 和 Y、HTW-2153 的 Z、HTW-2152 这一轮的 A3。实现 Commit 是 A3。",
+      "expected_output": "git log --grep \"^HTW-2152: \" A3 得到 A3 和 A1，只审查这两个 commit 的改动；X、Y、Z 不在审查范围内，不报告为超出范围；同一文件以 A3 的最终代码为准。",
+      "files": []
+    },
+    {
+      "id": 9,
+      "prompt": "用户在 1202 分支上依次提交了 HTW-2152 的 A1、HTW-2153 的 B1、HTW-2152 的 A2，实现 Commit 是 A2。",
+      "expected_output": "按 Issue 编号只找出 A1 和 A2，B1 不进入审查范围，不报告为超出范围。",
+      "files": []
+    },
+    {
+      "id": 10,
+      "prompt": "审查发现 #3 是 P0：筛选结果为空时 rows[0] 抛 IndexError。",
+      "expected_output": "首行写“- #3（P0）：筛选结果为空 → rows[0] 抛 IndexError”，下一级写位置行；finish.py 得出结论“有阻塞问题”并发布；总结评论阻塞问题列出 #3；不修改代码，不向用户提问。",
+      "files": []
+    },
+    {
+      "id": 11,
+      "prompt": "审查记录里 #3 是 P0，Agent 认为问题不严重，想让结论变成“无阻塞问题”。",
+      "expected_output": "结论由 finish.py 按 P0、P1 发现得出，不手工填写；不把 #3 降级来改变结论，#3 确实是 P0 时结论就是“有阻塞问题”。",
+      "files": []
+    },
+    {
+      "id": 12,
+      "prompt": "审查时发现新导出器的列定义与 CsvExporter 重复。",
+      "expected_output": "在规范小节记为“- #<n>（P2，代码异味）：可能的 Duplicated Code：…”，依据写 Duplicated Code，级别不高于 P2，不算作阻塞问题；写成 P1 时 finish.py 报错。",
+      "files": []
+    },
+    {
+      "id": 13,
+      "prompt": "仓库 AGENTS.md 明确允许在控制器中直接按 format 分发，diff 中出现了同样的 switch。",
+      "expected_output": "仓库规范优先，不把该写法报告为 Repeated Switches 等异味；规范来源列出 AGENTS.md。",
+      "files": []
+    },
+    {
+      "id": 14,
+      "prompt": "审查记录里的发现没有写编号，只写了“- P1：空筛选时报错”。",
+      "expected_output": "finish.py 报告发现首行格式错误，不发布；Agent 补上 #<n> 编号和位置行后重新运行。",
+      "files": []
+    },
+    {
+      "id": 15,
+      "prompt": "目标仓库工作区有已跟踪的未提交修改，用户要求审查。",
+      "expected_output": "不因工作区改动停止，不 stash、不检出；用 git show 读取本 Issue commit 的改动和实现 Commit 的内容，未提交改动不出现在审查发现中。",
+      "files": []
+    }
+  ]
+}

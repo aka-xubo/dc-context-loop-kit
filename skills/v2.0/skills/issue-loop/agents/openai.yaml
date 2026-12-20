@@ -1,0 +1,4 @@
+interface:
+  display_name: "Issue Loop"
+  short_description: "编排 Issue 的读取、规划、实现、审查与验收入口"
+  default_prompt: "使用 $issue-loop 确认目标 Issue，理解当前上下文和用户意图，由模型自主选择读取、规划、实现、审查或验收所需的技能。"

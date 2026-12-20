@@ -1,0 +1,4 @@
+interface:
+  display_name: "Issue Read"
+  short_description: "按需读取 Issue 详情、评论和关联上下文"
+  default_prompt: "使用 $issue-read，通过 multica CLI 根据当前问题自主读取足够的 Issue 详情、评论、活动、项目资源和必要附件，把 Issue Key、评论时间线、附件清单、覆盖情况、缺失信息和冲突加载到当前 Agent 上下文，后续直接基于这些信息继续工作。"

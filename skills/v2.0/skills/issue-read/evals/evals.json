@@ -1,0 +1,35 @@
+{
+  "skill_name": "issue-read",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "读取 Issue HTW-42 的完整上下文，告诉我当前请求、已确认决策、未决问题和阻塞。",
+      "expected_output": "将 Issue 详情、评论覆盖状态和按事实、决策、讨论区分的时间线加载到当前 Agent 上下文，后续可直接使用。",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "读取 https://deepcrew.gaiaworks.cn/ht1-ws/issues/HTW-2095 的上下文，理解评论截图中的需求，并说明当前状态和历史讨论如何对应。",
+      "expected_output": "按当前问题读取完整线程和活动记录；按 ID 区分附件并在需要时读取，关联所属评论。区分后续状态变化与当前 done/progress 字段不一致，关键结论保留来源和覆盖情况。",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "分析这个 Issue 的讨论历史。如果评论分页或附件读取失败，请把缺失范围和下一步写清楚。",
+      "expected_output": "输入没有唯一 Issue 标识，停止读取并在当前上下文记录缺少 URL、UUID 或 Issue Key；不向用户提问，不猜测目标 Issue。",
+      "files": []
+    },
+    {
+      "id": 4,
+      "prompt": "读取 https://deepcrew.gaiaworks.cn/ht1-ws/issues/HTW-2152，描述和评论的进展似乎不同。请查清当前事实，有关键信息缺失就沿引用继续查。",
+      "expected_output": "以详情为当前字段快照，完整读取评论并用活动记录解释历史变化；按具体缺口扩读文档或关联来源，记录来源与停止原因，不将旧评论状态当作当前字段。",
+      "files": []
+    },
+    {
+      "id": 5,
+      "prompt": "在只读测试环境验证 Reader：评论分页返回重复游标，活动接口报告截断，一张必需截图下载成功但图像工具不可用；另一个无关附件未读。应如何将这些事实加载到上下文？",
+      "expected_output": "停止重复分页并记录异常；评论和活动覆盖为 INCOMPLETE，必需截图标记 unreadable，整体 INCOMPLETE；无关附件为 not_needed。分别报告信息充分性、缺失范围和恢复步骤，不执行 Issue 写操作。",
+      "files": []
+    }
+  ]
+}

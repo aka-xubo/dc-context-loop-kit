@@ -1,0 +1,4 @@
+interface:
+  display_name: "Issue Review"
+  short_description: "审查本 Issue commit 的计划符合度、缺陷和规范并发布审查结果"
+  default_prompt: "使用 $issue-review 取得最新的 impl.v<n>.md 及其计划；实现结论为未完成时不审查；从 origin 拉取实现分支，按 commit message 中的 Issue 编号找出本 Issue 的 commit，只审查这些改动，不检出代码；完成计划、缺陷、规范三个方向，每条发现写唯一编号、级别、位置和依据，写入前逐条核对；把审查记录交给 scripts/finish.py 生成 review.v<n>.md 并发布总结评论。不运行测试，不修改代码，不向用户提问。"
