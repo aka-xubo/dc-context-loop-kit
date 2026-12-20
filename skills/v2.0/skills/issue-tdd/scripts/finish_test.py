@@ -139,7 +139,8 @@ class FinishTest(unittest.TestCase):
 
     def step(self, skill: str, title: str) -> str:
         start = skill.index(title)
-        return skill[start:skill.index("\n### ", start + 1)]
+        ends = [i for i in (skill.find("\n### ", start + 1), skill.find("\n## ", start + 1)) if i != -1]
+        return skill[start:min(ends)] if ends else skill[start:]
 
     def test_skill_moves_issue_to_in_progress_after_deciding_to_implement(self):
         skill = self.skill()
@@ -162,6 +163,17 @@ class FinishTest(unittest.TestCase):
         self.assertIn("已有改动", step4)
         self.assertIn("状态停在 `in_progress`", step4)
         self.assertIn("人工调整", step4)
+
+    def test_general_stop_rule_excludes_mid_implementation_conflict(self):
+        stop = self.step(self.skill(), "#### 停止条件")
+        general = next(line for line in stop.splitlines() if line.startswith("停下时不擅自改变业务目标"))
+        # 通用规则要求发布实现文件，中途发现已有改动冲突时不提交、不发评论，通用规则必须排除这种情况。
+        self.assertIn("中途才发现要修改已有改动文件时除外", general)
+
+    def test_files_option_refers_to_step_recording_existing_changes(self):
+        step6 = self.step(self.skill(), "### 6. 提交并发布")
+        self.assertIn("不列第 2 步记下的已有改动", step6)
+        self.assertNotIn("第 3 步记下的已有改动", self.skill())
 
     def remote_head(self) -> str:
         return sh(self.remote, "git", "rev-parse", "--short", "1202")
