@@ -10,6 +10,7 @@ issue-loop
 ├── issue-plan
 ├── issue-tdd
 ├── issue-review
+├── security
 └── issue-verify
 ```
 

@@ -18,12 +18,14 @@
 | `issue-plan` | 调研代码、设计方案、向用户确认关键决策、评分 | `plan.v<n>.md`、总结评论、`清晰度` `复杂度` `可验证性` 三个字段 |
 | `issue-tdd` | 按已发布计划实现，用红绿循环写代码层测试，提交并 push | commit、`impl.v<n>.md`、总结评论、Issue 状态 |
 | `issue-review` | 审查本 Issue 的 diff，分计划、缺陷、规范三个方向报告 | `review.v<n>.md`、总结评论、Issue 状态（有阻塞问题时） |
+| `security` | 审查本 Issue 变更引入或放大的安全风险 | `security.md`、总结评论、Issue 状态 |
 | `issue-verify` | 在运行环境中执行计划里类型为 `自动` 的验收项 | `verify.v<n>.md`、总结评论、`验收结论` 字段、Issue 状态（不通过时） |
 
 三个验证层次互不替代：
 
 - **代码层**（`issue-tdd`）：单元测试证明代码满足计划，并运行计划“开发验证”中的命令。
 - **审查层**（`issue-review`）：阅读 diff，找测试证明不了的问题，不运行代码。
+- **安全审查层**（`security`）：围绕本次变更的具体利用路径检查高影响安全风险。
 - **功能层**（`issue-verify`）：通过真实接口、命令或页面验证功能。只验收 `自动` 项，`人工` 和 `未知` 项留给人处理。
 
 ## 使用方式
@@ -58,6 +60,7 @@ flowchart TD
     L -->|已有计划，要求实现| T[issue-tdd<br/>实现、commit、push<br/>发布 impl.v&lt;n&gt;.md]
     T --> L
     L -->|需要审查| V1[issue-review<br/>审查本 Issue 的 commit<br/>发布 review.v&lt;n&gt;.md]
+    L -->|需要安全审查| S[security<br/>审查变更安全风险<br/>发布 security.md]
     L -->|需要验收| V2[issue-verify<br/>验收自动项<br/>发布 verify.v&lt;n&gt;.md]
     V1 -->|要求修复缺陷、规范、漏实现、错实现| T
     V1 -->|超出范围：补进计划| P
