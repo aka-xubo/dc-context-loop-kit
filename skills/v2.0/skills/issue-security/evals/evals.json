@@ -4,7 +4,7 @@
     {
       "id": 1,
       "prompt": "请对 Issue HTW-2152 做安全专项审查。附件有 plan.v2.md、impl.v1.md 和 impl.v2.md。",
-      "expected_output": "取最新实现及其计划，按 Issue 编号找出实现 Commit 的精确范围，建立覆盖和威胁模型，检查适用的安全类别，生成并发布 security.v1.md 与 security-result.v1.json。",
+      "expected_output": "取最新实现及其计划，按 Issue 编号找出实现 Commit 的精确范围，建立覆盖和威胁模型，检查适用的安全类别，生成并发布 security.v1.md。",
       "files": []
     },
     {

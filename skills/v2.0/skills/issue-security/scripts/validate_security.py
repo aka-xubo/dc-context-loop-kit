@@ -1,312 +1,207 @@
 #!/usr/bin/env python3
-"""Issue Security 结构化结果校验。"""
+"""校验 security-body.md，按发现和覆盖情况计算审查结论。"""
 
 from __future__ import annotations
 
 import argparse
-import json
+import re
+from collections import Counter
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterable
 
-SCHEMA_VERSION = "1.0"
-STATUSES = {"reviewed", "not_applicable", "excluded", "unavailable"}
-CHECK_STATUSES = {"reviewed", "not_applicable", "unavailable"}
-SEVERITIES = {"CRITICAL", "HIGH", "MEDIUM"}
-CONFIDENCES = {"HIGH", "MEDIUM"}
-CONCLUSION_STATUSES = {
-    "high_risk",
-    "medium_risk",
-    "needs_validation",
-    "complete_no_findings",
-    "incomplete_scope",
+FINDING_FIELDS = {
+    "正式发现": (
+        "严重性", "置信度", "类别", "位置", "攻击者", "前置条件", "可控输入",
+        "数据流", "现有控制", "证据", "利用路径", "影响", "归因", "修复建议", "独立复核",
+    ),
+    "待验证风险": ("位置", "缺失证据", "确认步骤", "潜在影响"),
+    "已驳回候选": ("位置", "理由", "证据"),
 }
-FORMAL_FIELDS = (
-    "id",
-    "severity",
-    "confidence",
-    "category",
-    "title",
-    "location",
-    "attacker",
-    "preconditions",
-    "controllable_input",
-    "data_flow",
-    "existing_controls",
-    "evidence",
-    "exploit_path",
-    "impact",
-    "recommendation",
-    "introduced_or_amplified",
-    "independent_review",
-)
-VALIDATION_FIELDS = (
-    "id",
-    "risk_signal",
-    "location",
-    "missing_evidence",
-    "confirmation_steps",
-    "potential_impact",
-)
-REJECTED_FIELDS = ("id", "signal", "location", "reason", "evidence")
+SECTIONS = ("审查范围", "威胁模型", "覆盖清单", "安全检查", *FINDING_FIELDS, "结论和限制")
+FILE_ROW = re.compile(r"- `([^`]+)`[：:]\s*(reviewed|not_applicable|excluded|unavailable)[，,]\s*(\S.*)")
+CHECK_ROW = re.compile(r"- (.+?)[：:]\s*(reviewed|not_applicable|unavailable)[，,]\s*(\S.*)（证据：(\S.*)）")
 
 
-def _text(value: Any) -> bool:
-    return isinstance(value, str) and bool(value.strip())
+@dataclass
+class Review:
+    files: dict[str, str]
+    checks: dict[str, str]
+    confirmed: dict[str, str]
+    pending: dict[str, str]
+    rejected: int
+
+    @property
+    def complete(self) -> bool:
+        return "unavailable" not in self.files.values() and "unavailable" not in self.checks.values()
+
+    @property
+    def conclusion(self) -> str:
+        if any(level in {"CRITICAL", "HIGH"} for level in self.confirmed.values()):
+            return "有高风险发现"
+        if self.confirmed:
+            return "有中风险发现"
+        if self.pending:
+            return "需要补充证据"
+        if not self.complete:
+            return "范围不完整"
+        return "未发现达到阈值的安全漏洞"
+
+    def totals(self) -> dict[str, str]:
+        files = Counter(self.files.values())
+        return {
+            "结论": self.conclusion,
+            "覆盖完整": "是" if self.complete else "否",
+            "文件": f"纳入 {files['reviewed'] + files['not_applicable']} · 排除 {files['excluded']} · 未覆盖 {files['unavailable']}",
+            "检查类别": " · ".join(f"{key} {count}" for key, count in Counter(self.checks.values()).items()),
+            "正式发现": str(len(self.confirmed)),
+            "待验证风险": str(len(self.pending)),
+            "已驳回候选": str(self.rejected),
+        }
 
 
-def _nonempty(value: Any) -> bool:
-    if _text(value):
-        return True
-    if isinstance(value, list):
-        return bool(value) and all(_text(item) or isinstance(item, dict) for item in value)
-    return False
+def split_sections(lines: list[str], marker: str) -> dict[str, list[str]]:
+    sections: dict[str, list[str]] = {}
+    current = None
+    for line in lines:
+        if line.startswith(marker):
+            current = line[len(marker):].strip()
+            if current in sections:
+                raise ValueError(f"小节重复：{current}")
+            sections[current] = []
+        elif current is not None:
+            sections[current].append(line)
+    return sections
 
 
-def _object(value: Any, name: str, errors: list[str]) -> dict[str, Any]:
-    if not isinstance(value, dict):
-        errors.append(f"{name} 必须是对象")
-        return {}
-    return value
+def fields(lines: list[str], name: str, required: tuple[str, ...]) -> dict[str, str]:
+    values = {}
+    for line in lines:
+        match = re.fullmatch(r"- ([^：:]+)[：:]\s*(\S.*)", line)
+        if not match:
+            raise ValueError(f"{name} 字段格式错误：{line}")
+        key, value = match.groups()
+        key = key.strip()
+        if key in values:
+            raise ValueError(f"{name} 字段重复：{key}")
+        values[key] = value
+    for key in required:
+        if key not in values:
+            raise ValueError(f"{name} 缺少字段：{key}")
+    return values
 
 
-def _list(value: Any, name: str, errors: list[str]) -> list[Any]:
-    if not isinstance(value, list):
-        errors.append(f"{name} 必须是数组")
-        return []
-    return value
+def statuses(lines: list[str], name: str, pattern: re.Pattern) -> dict[str, str]:
+    result = {}
+    for line in lines:
+        match = pattern.fullmatch(line)
+        if not match or not match[1].strip():
+            raise ValueError(f"{name} 行格式错误：{line}")
+        key = match[1].strip()
+        if key in result:
+            raise ValueError(f"{name} 重复：{key}")
+        result[key] = match[2]
+    return result
 
 
-def _required_text(obj: dict[str, Any], field: str, prefix: str, errors: list[str]) -> None:
-    if not _text(obj.get(field)):
-        errors.append(f"{prefix}.{field} 不能为空")
-
-
-def _validate_scope(scope: dict[str, Any], errors: list[str]) -> None:
-    for field in ("base", "head"):
-        _required_text(scope, field, "scope", errors)
-    if not isinstance(scope.get("complete"), bool):
-        errors.append("scope.complete 必须是布尔值")
-    scope_paths: dict[str, str] = {}
-    for field in ("included_files", "excluded_files", "omitted_files"):
-        rows = _list(scope.get(field), f"scope.{field}", errors)
-        for index, row in enumerate(rows):
-            if not _text(row):
-                errors.append(f"scope.{field}[{index}] 必须是非空路径")
-                continue
-            previous = scope_paths.get(row)
-            if previous:
-                errors.append(f"scope 路径重复或同时出现在多个集合：{row}（{previous}、{field}）")
-            else:
-                scope_paths[row] = field
-    if scope.get("complete") is True and scope.get("omitted_files"):
-        errors.append("scope.complete 为 true 时不能列出 scope.omitted_files")
-
-
-def _validate_coverage(
-    coverage: list[Any], scope: dict[str, Any], errors: list[str]
-) -> None:
-    paths: set[str] = set()
-    for index, row in enumerate(coverage):
-        item = _object(row, f"coverage[{index}]", errors)
-        _required_text(item, "path", f"coverage[{index}]", errors)
-        _required_text(item, "status", f"coverage[{index}]", errors)
-        _required_text(item, "reason", f"coverage[{index}]", errors)
-        if _text(item.get("path")):
-            if item["path"] in paths:
-                errors.append(f"coverage 路径重复：{item['path']}")
-            paths.add(item["path"])
-        if item.get("status") not in STATUSES:
-            errors.append(f"coverage[{index}].status 必须是 {sorted(STATUSES)}")
-    included = set(scope.get("included_files", []))
-    excluded = set(scope.get("excluded_files", []))
-    omitted = set(scope.get("omitted_files", []))
-    expected = included | excluded | omitted
-    missing = sorted(expected - paths)
-    if missing:
-        errors.append(f"coverage 缺少 scope 文件：{', '.join(missing)}")
-    extra = sorted(paths - expected)
-    if extra:
-        errors.append(f"coverage 存在 scope 未列出的路径：{', '.join(extra)}")
-    for index, row in enumerate(coverage):
-        if not isinstance(row, dict) or not _text(row.get("path")):
+def parse_body(body: str) -> Review:
+    lines = [line.rstrip() for line in body.splitlines() if line.strip()]
+    sections = split_sections(lines, "### ")
+    for name in SECTIONS:
+        if not sections.get(name):
+            raise ValueError(f"审查记录缺少小节或内容：### {name}")
+    for name in sections:
+        if name not in SECTIONS:
+            raise ValueError(f"未知小节：### {name}")
+    scope_lines = sections["审查范围"]
+    scope_subsections = split_sections(scope_lines, "#### ")
+    scope_header_lines = []
+    for line in scope_lines:
+        if line.startswith("#### "):
+            break
+        scope_header_lines.append(line)
+    scope_values = fields(
+        scope_header_lines,
+        "审查范围",
+        ("基线", "头 Commit", "覆盖完整"),
+    )
+    if scope_values["覆盖完整"] not in {"是", "否"}:
+        raise ValueError("审查范围.覆盖完整必须为“是”或“否”")
+    scope_statuses = {}
+    for heading, expected in (("纳入文件", {"reviewed", "not_applicable"}), ("排除文件", {"excluded"}), ("未覆盖文件", {"unavailable"})):
+        if heading not in scope_subsections:
+            raise ValueError(f"审查范围缺少“#### {heading}”")
+        rows = scope_subsections[heading]
+        if rows == ["- 无"]:
             continue
-        path = row["path"]
-        status = row.get("status")
-        if path in excluded and status != "excluded":
-            errors.append(f"coverage[{index}] 的排除文件必须使用 excluded：{path}")
-        if path in omitted and status != "unavailable":
-            errors.append(f"coverage[{index}] 的未覆盖文件必须使用 unavailable：{path}")
-        if path in included and status not in {"reviewed", "not_applicable"}:
-            errors.append(f"coverage[{index}] 的纳入文件必须使用 reviewed 或 not_applicable：{path}")
-    if not scope.get("complete", False) and not scope.get("omitted_files"):
-        errors.append("scope.complete 为 false 时必须列出 scope.omitted_files")
+        for line in rows:
+            match = FILE_ROW.fullmatch(line)
+            if not match or match[2] not in expected:
+                raise ValueError(f"审查范围.{heading} 行格式错误：{line}")
+            if match[1] in scope_statuses:
+                raise ValueError(f"审查范围文件重复：{match[1]}")
+            scope_statuses[match[1]] = match[2]
+    if scope_values["覆盖完整"] == "是" and "未覆盖文件" in scope_subsections and scope_subsections["未覆盖文件"] != ["- 无"]:
+        raise ValueError("覆盖完整为“是”时不能列出未覆盖文件")
+    if scope_values["覆盖完整"] == "否" and scope_subsections["未覆盖文件"] == ["- 无"]:
+        raise ValueError("覆盖完整为“否”时必须列出未覆盖文件")
 
-
-def _validate_checks(checks: list[Any], errors: list[str]) -> None:
+    threat_subsections = split_sections(sections["威胁模型"], "#### ")
+    for heading in ("资产", "攻击者", "边界和数据流", "假设"):
+        if heading not in threat_subsections or threat_subsections[heading] == ["- 无"]:
+            raise ValueError(f"威胁模型缺少内容：#### {heading}")
+        if any(not line.startswith("- ") for line in threat_subsections[heading]):
+            raise ValueError(f"威胁模型.{heading} 必须使用无序列表")
+    files = statuses(sections["覆盖清单"], "覆盖清单", FILE_ROW)
+    if set(files) != set(scope_statuses):
+        raise ValueError("覆盖清单必须逐项对应审查范围中的文件")
+    checks = statuses(sections["安全检查"], "安全检查", CHECK_ROW)
     if not checks:
-        errors.append("checks 不能为空，至少记录一个检查类别")
-    categories: set[str] = set()
-    for index, row in enumerate(checks):
-        item = _object(row, f"checks[{index}]", errors)
-        for field in ("category", "status", "evidence", "summary"):
-            _required_text(item, field, f"checks[{index}]", errors)
-        if item.get("status") not in CHECK_STATUSES:
-            errors.append(f"checks[{index}].status 必须是 {sorted(CHECK_STATUSES)}")
-        if _text(item.get("category")):
-            if item["category"] in categories:
-                errors.append(f"checks.category 重复：{item['category']}")
-            categories.add(item["category"])
-
-
-def _validate_formal(rows: list[Any], errors: list[str]) -> set[str]:
-    ids: set[str] = set()
-    for index, row in enumerate(rows):
-        item = _object(row, f"confirmed[{index}]", errors)
-        for field in FORMAL_FIELDS:
-            if field == "introduced_or_amplified":
-                if item.get(field) is not True:
-                    errors.append(
-                        f"confirmed[{index}].introduced_or_amplified 必须为 true"
-                    )
-            elif field == "independent_review":
-                review = _object(item.get(field), f"confirmed[{index}].independent_review", errors)
-                for review_field in ("status", "evidence"):
-                    _required_text(
-                        review,
-                        review_field,
-                        f"confirmed[{index}].independent_review",
-                        errors,
-                    )
-            elif not _nonempty(item.get(field)):
-                errors.append(f"confirmed[{index}].{field} 不能为空")
-        if item.get("severity") not in SEVERITIES:
-            errors.append(f"confirmed[{index}].severity 必须是 {sorted(SEVERITIES)}")
-        if item.get("confidence") not in CONFIDENCES:
-            errors.append(f"confirmed[{index}].confidence 必须是 {sorted(CONFIDENCES)}")
-        if _text(item.get("id")):
-            ids.add(item["id"])
-    return ids
-
-
-def _validate_rows(
-    rows: list[Any], fields: Iterable[str], prefix: str, errors: list[str]
-) -> set[str]:
-    ids: set[str] = set()
-    for index, row in enumerate(rows):
-        item = _object(row, f"{prefix}[{index}]", errors)
-        for field in fields:
-            _required_text(item, field, f"{prefix}[{index}]", errors)
-        if _text(item.get("id")):
-            ids.add(item["id"])
-    return ids
-
-
-def validate_result(data: Any, issue: str | None = None) -> list[str]:
-    errors: list[str] = []
-    root = _object(data, "result", errors)
-    for field in (
-        "schema_version",
-        "issue",
-        "mode",
-        "metadata",
-        "scope",
-        "threat_model",
-        "coverage",
-        "checks",
-        "confirmed",
-        "needs_validation",
-        "rejected",
-        "conclusion",
-    ):
-        if field not in root:
-            errors.append(f"缺少顶层字段：{field}")
-    if root.get("schema_version") != SCHEMA_VERSION:
-        errors.append(f"schema_version 必须为 {SCHEMA_VERSION}")
-    if issue and root.get("issue") != issue:
-        errors.append(f"result.issue 必须为 {issue}")
-    if root.get("mode") != "diff":
-        errors.append("mode 必须为 diff")
-    metadata = _object(root.get("metadata"), "metadata", errors)
-    for field in ("plan", "impl", "branch", "commit", "commits"):
-        if field == "commits":
-            rows = _list(metadata.get(field), "metadata.commits", errors)
-            if not rows:
-                errors.append("metadata.commits 不能为空")
-            for index, row in enumerate(rows):
-                if not _text(row):
-                    errors.append(f"metadata.commits[{index}] 必须是非空 commit")
-        else:
-            _required_text(metadata, field, "metadata", errors)
-    scope = _object(root.get("scope"), "scope", errors)
-    _validate_scope(scope, errors)
-    threat = _object(root.get("threat_model"), "threat_model", errors)
-    for field in ("assets", "actors", "boundaries", "assumptions"):
-        rows = _list(threat.get(field), f"threat_model.{field}", errors)
-        if not rows:
-            errors.append(f"threat_model.{field} 不能为空")
-        for index, row in enumerate(rows):
-            if not _text(row):
-                errors.append(f"threat_model.{field}[{index}] 必须是非空文本")
-    coverage = _list(root.get("coverage"), "coverage", errors)
-    _validate_coverage(coverage, scope, errors)
-    checks = _list(root.get("checks"), "checks", errors)
-    _validate_checks(checks, errors)
-    confirmed = _list(root.get("confirmed"), "confirmed", errors)
-    needs = _list(root.get("needs_validation"), "needs_validation", errors)
-    rejected = _list(root.get("rejected"), "rejected", errors)
-    all_ids: set[str] = set()
-    for ids in (
-        _validate_formal(confirmed, errors),
-        _validate_rows(needs, VALIDATION_FIELDS, "needs_validation", errors),
-        _validate_rows(rejected, REJECTED_FIELDS, "rejected", errors),
-    ):
-        duplicates = all_ids & ids
-        if duplicates:
-            errors.append(f"发现编号重复：{', '.join(sorted(duplicates))}")
-        all_ids.update(ids)
-    conclusion = _object(root.get("conclusion"), "conclusion", errors)
-    for field in ("status", "text"):
-        _required_text(conclusion, field, "conclusion", errors)
-    if conclusion.get("status") not in CONCLUSION_STATUSES:
-        errors.append(f"conclusion.status 必须是 {sorted(CONCLUSION_STATUSES)}")
-    if any(row.get("severity") == "CRITICAL" or row.get("severity") == "HIGH" for row in confirmed if isinstance(row, dict)):
-        if conclusion.get("status") != "high_risk":
-            errors.append("存在 CRITICAL/HIGH 正式发现时 conclusion.status 必须为 high_risk")
-    elif any(row.get("severity") == "MEDIUM" for row in confirmed if isinstance(row, dict)):
-        if conclusion.get("status") != "medium_risk":
-            errors.append("存在 MEDIUM 正式发现时 conclusion.status 必须为 medium_risk")
-    elif needs:
-        if conclusion.get("status") != "needs_validation":
-            errors.append("存在 needs_validation 且无正式发现时 conclusion.status 必须为 needs_validation")
-    elif scope.get("complete") is True and not any(
-        isinstance(row, dict) and row.get("status") == "unavailable" for row in checks
-    ):
-        if conclusion.get("status") != "complete_no_findings":
-            errors.append("完整范围且无正式发现时 conclusion.status 必须为 complete_no_findings")
-    elif conclusion.get("status") != "incomplete_scope":
-        errors.append("范围不完整或检查不可用且无正式发现时 conclusion.status 必须为 incomplete_scope")
-    return errors
-
-
-def load_and_validate(path: Path, issue: str | None = None) -> dict[str, Any]:
-    data = json.loads(path.read_text(encoding="utf-8"))
-    errors = validate_result(data, issue)
-    if errors:
-        raise ValueError("\n".join(errors))
-    return data
+        raise ValueError("安全检查至少记录一个检查类别")
+    review = Review(files, checks, {}, {}, 0)
+    seen = set()
+    for name, required in FINDING_FIELDS.items():
+        if sections[name] == ["- 无"]:
+            continue
+        for title, rows in split_sections(sections[name], "#### ").items():
+            match = re.fullmatch(r"(S[1-9]\d*)\s+\S.*", title)
+            if not match:
+                raise ValueError(f"{name} 标题应为“#### S<编号> <摘要>”：{title}")
+            number = match[1]
+            if number in seen:
+                raise ValueError(f"发现编号重复：{number}")
+            seen.add(number)
+            values = fields(rows, number, required)
+            if name == "正式发现":
+                if values["严重性"] not in {"CRITICAL", "HIGH", "MEDIUM"}:
+                    raise ValueError(f"{number} 严重性应为 CRITICAL、HIGH 或 MEDIUM")
+                if values["置信度"] not in {"HIGH", "MEDIUM"}:
+                    raise ValueError(f"{number} 置信度应为 HIGH 或 MEDIUM")
+                if not re.fullmatch(r"(新增|放大)[，,]\s*\S.*", values["归因"]):
+                    raise ValueError(f"{number} 归因需说明本次新增或放大的依据")
+                if not re.fullmatch(r"已确认[，,]\s*\S.*", values["独立复核"]):
+                    raise ValueError(f"{number} 独立复核需写明确认依据")
+                review.confirmed[number] = values["严重性"]
+            elif name == "待验证风险":
+                if "严重性" in values:
+                    raise ValueError(f"{number} 待验证风险不能分配严重性")
+                review.pending[number] = values["缺失证据"]
+            else:
+                review.rejected += 1
+    conclusion = fields(sections["结论和限制"], "结论和限制", ("结论", "说明"))
+    if conclusion["结论"] != review.conclusion:
+        raise ValueError(f"结论与审查记录不一致：应为“{review.conclusion}”")
+    return review
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="校验 Issue Security 结构化结果")
-    parser.add_argument("result", type=Path)
-    parser.add_argument("--issue")
+    parser = argparse.ArgumentParser(description="校验安全审查记录")
+    parser.add_argument("body", type=Path)
     args = parser.parse_args()
     try:
-        data = load_and_validate(args.result, args.issue)
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
-        print(f"校验失败：{exc}")
-        return 1
-    print(json.dumps({"valid": True, "issue": data["issue"]}, ensure_ascii=False, indent=2))
+        review = parse_body(args.body.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
+    print(review.conclusion)
     return 0
 
 

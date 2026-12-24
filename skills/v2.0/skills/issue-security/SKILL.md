@@ -1,6 +1,6 @@
 ---
 name: issue-security
-description: 对一个 Issue 已完成的实现执行安全专项审查，按本 Issue 的精确 diff、威胁模型和项目类型检查可利用的安全风险，并发布版本化的 Markdown 报告和机器可读 JSON。用户明确要求安全审查、漏洞审查、变更安全检查或在普通代码审查之外做 security review 时使用。要求已有 Issue 上下文。
+description: 对一个 Issue 已完成的实现执行安全专项审查，按本 Issue 的精确 diff、威胁模型和项目类型检查可利用的安全风险，并发布版本化的 Markdown 报告。用户明确要求安全审查、漏洞审查、变更安全检查或在普通代码审查之外做 security review 时使用。要求已有 Issue 上下文。
 metadata:
   version: "1.0.0"
 ---
@@ -14,10 +14,7 @@ metadata:
 每次运行产出：
 
 1. `security.v<n>.md`，供人阅读和在 Issue 中复核；
-2. `security-result.v<n>.json`，保存结构化结果、覆盖范围和证据索引；
-3. 一条总结评论，列出结论、正式发现、待验证风险和覆盖状态。
-
-安全审查是 `issue-review` 的专项层。它不重复报告计划符合度、一般缺陷、代码异味或功能验收结果。
+2. 一条总结评论，列出结论、正式发现、待验证风险和覆盖状态。
 
 ## 第一性原理
 
@@ -65,7 +62,7 @@ metadata:
 
 ### 1. 取得上下文
 
-取附件中版本号最大的 `impl.v<m>.md`，再按其 `计划` 字段取得��应的计划文件。附件缺失或下载失败时停止。读取仓库中的 `AGENTS.md`、`CLAUDE.md`、`README.md` 以及计划或实现明确引用的安全规范。
+取附件中版本号最大的 `impl.v<m>.md`，再按其 `计划` 字段取得对应的计划文件。附件缺失或下载失败时停止。读取仓库中的 `AGENTS.md`、`CLAUDE.md`、`README.md` 以及计划或实现明确引用的安全规范。
 
 ### 2. 确定精确审查范围
 
@@ -147,20 +144,19 @@ git log --format=%H --grep "^<issue_no>: " <Commit>
 
 ### 7. 生成和校验结果
 
-在操作目录生成 `security-result.json`，结构遵循 `scripts/validate_security.py` 的校验规则。报告至少包含：
+在操作目录准备 Markdown 审查记录 `security-body.md`。固定小节和字段遵循 `references/security-template.md`，报告至少包含：
 
 - 审查元数据和精确范围；
 - 威胁模型；
 - 变更和覆盖清单；
 - 检查类别及其证据；
-- `confirmed`、`needs_validation`、`rejected`；
+- 正式发现、待验证风险和已驳回候选；
 - 结论和覆盖完整性。
 
 运行：
 
 ```bash
-python3 <skill-dir>/scripts/validate_security.py <operation-dir>/security-result.json \
-  --issue <issue_no>
+python3 <skill-dir>/scripts/validate_security.py <operation-dir>/security-body.md
 ```
 
 校验通过后运行 `finish.py`。校验失败时修正记录，不删除发现、不降低级别、不改写范围来绕过校验。
@@ -182,28 +178,28 @@ python3 <skill-dir>/scripts/finish.py <issue_no> \
   --impl <impl.v<m>.md> --plan <plan.v<k>.md> \
   --branch <分支> --commit <实现 Commit> \
   --commits <本 Issue commit...> \
-  --version <n> --result <operation-dir>/security-result.json \
+  --version <n> --body <operation-dir>/security-body.md \
   --cleanup <operation-dir>
 ```
 
-脚本会生成并发布 `security.v<n>.md` 和 `security-result.v<n>.json`。发布到当前 Issue 的脱敏报告属于本技能交付范围，不把报告发送到其他外部系统。发布失败时保留原始错误，不改用其他写入方式。
+脚本会生成并发布 `security.v<n>.md`。发布到当前 Issue 的脱敏报告属于本技能交付范围，不把报告发送到其他外部系统。发布失败时保留原始错误，不改用其他写入方式。
 
 ## 结论规则
 
 - 存在 `CRITICAL` 或 `HIGH` 正式发现时，结论为 `有高风险发现`；
 - 没有高风险但存在 `MEDIUM` 正式发现时，结论为 `有中风险发现`；
-- 没有正式发现且 `scope.complete` 为 `true` 时，结论为 `未发现达到阈值的安全漏洞`；
-- 没有正式发现但存在 `needs_validation` 时，结论为 `需要补充证据`；
-- 没有正式发现但覆盖不完整或关键检查为 `unavailable` 时，结论为 `范围不完整，不能得出完整通过结论`；
-- 存在 `needs_validation` 时，结论中必须列出待确认数量和缺失证据；
-- `needs_validation` 不分配正式严重性。它表示存在源代码支持的边界假设，但决定性事实在当前材料中不可见。
+- 没有正式发现且覆盖完整时，结论为 `未发现达到阈值的安全漏洞`；
+- 没有正式发现但存在待验证风险时，结论为 `需要补充证据`；
+- 没有正式发现但覆盖不完整或关键检查不可用时，结论为 `范围不完整，不能得出完整通过结论`；
+- 存在待验证风险时，结论中必须列出待确认数量和缺失证据；
+- 待验证风险不分配正式严重性。它表示存在源代码支持的边界假设，但决定性事实在当前材料中不可见。
 
 ## 结果
 
 返回：
 
 - Issue No、评论 ID和附件 ID；
-- `security.v<n>.md` 和 `security-result.v<n>.json`；
+- `security.v<n>.md`；
 - 覆盖完整性、检查类别统计；
 - 正式发现、待验证风险和已驳回候选数量；
 - 发布和临时文件清理结果。

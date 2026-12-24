@@ -18,15 +18,8 @@
 | `issue-plan` | 调研代码、设计方案、向用户确认关键决策、评分 | `plan.v<n>.md`、总结评论、`清晰度` `复杂度` `可验证性` 三个字段 |
 | `issue-tdd` | 按已发布计划实现，用红绿循环写代码层测试，提交并 push | commit、`impl.v<n>.md`、总结评论、Issue 状态 |
 | `issue-review` | 审查本 Issue 的 diff，分计划、缺陷、规范三个方向报告 | `review.v<n>.md`、总结评论、Issue 状态（有阻塞问题时） |
-| `issue-security` | 按精确 diff、威胁模型和项目类型审查本 Issue 引入或放大的安全风险 | `security.v<n>.md`、`security-result.v<n>.json`、总结评论 |
+| `issue-security` | 按精确 diff、威胁模型和项目类型审查本 Issue 引入或放大的安全风险 | `security.v<n>.md`、总结评论 |
 | `issue-verify` | 在运行环境中执行计划里类型为 `自动` 的验收项 | `verify.v<n>.md`、总结评论、`验收结论` 字段、Issue 状态（不通过时） |
-
-四个验证层次互不替代：
-
-- **代码层**（`issue-tdd`）：单元测试证明代码满足计划，并运行计划“开发验证”中的命令。
-- **审查层**（`issue-review`）：阅读 diff，找测试证明不了的问题，不运行代码。
-- **安全审查层**（`issue-security`）：围绕本次变更的具体利用路径、覆盖清单和威胁模型检查安全风险。
-- **功能层**（`issue-verify`）：通过真实接口、命令或页面验证功能。只验收 `自动` 项，`人工` 和 `未知` 项留给人处理。
 
 ## 使用方式
 
@@ -211,7 +204,7 @@ skills/v2.0/skills/
 ├── issue-tdd/       实现、测试规则、实现文件模板和校验脚本
 ├── issue-review/    审查、缺陷清单、代码异味基线和校验脚本
 ├── issue-verify/    验收、验收文件模板和校验脚本
-└── issue-security/  安全专项审查、覆盖清单和结构化结果
+└── issue-security/  安全专项审查、覆盖清单和 Markdown 报告
 ```
 
 每个技能目录包含 `SKILL.md`（技能定义）、`README.md`（简介）、`agents/openai.yaml`（宿主配置）、`evals/evals.json`（评测用例），有固定产出的技能还包含 `references/`（模板和规则）和 `scripts/`（校验脚本及测试）。校验脚本的测试在各自的 `scripts/` 目录用 `python3 -m unittest discover -p '*_test.py'` 运行。

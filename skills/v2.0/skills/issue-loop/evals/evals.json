@@ -76,7 +76,7 @@
     {
       "id": 13,
       "prompt": "用户明确要求对 Issue HTW-2152 的实现做安全审查。",
-      "expected_output": "调用 issue-security，读取 Issue 上下文和变更范围，按安全类别检查并发布版本化的 security.v<n>.md 与 security-result.v<n>.json，不把普通代码质量问题混入安全结果。",
+      "expected_output": "调用 issue-security，读取 Issue 上下文和变更范围，按安全类别检查并发布版本化的 security.v<n>.md。",
       "files": []
     }
   ]

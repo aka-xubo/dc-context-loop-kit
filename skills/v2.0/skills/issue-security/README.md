@@ -5,7 +5,6 @@
 ## 产出
 
 - `security.v<n>.md`：人类可读的安全报告；
-- `security-result.v<n>.json`：机器可读的结果、证据和覆盖记录；
 - Issue 总结评论。
 
 ## 本地验证
