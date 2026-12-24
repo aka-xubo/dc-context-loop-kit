@@ -19,7 +19,7 @@ metadata:
 | `issue-plan` | 调研、澄清需求、设计方案和发布计划 |
 | `issue-tdd` | 根据计划实现代码、测试并发布实现结果 |
 | `issue-review` | 审查实现 diff 并发布审查结果 |
-| `security` | 对本 Issue 的变更执行安全审查并发布安全结果 |
+| `issue-security` | 对本 Issue 的变更执行安全专项审查并发布安全结果 |
 | `issue-verify` | 在真实运行环境中按计划验收功能并发布验收结果 |
 
 实现、审查和验收的具体规则由对应技能负责。模型根据上下文和用户意图决定调用时机与顺序。
@@ -43,7 +43,7 @@ metadata:
 - 需要澄清需求、调研方案、生成计划或调整计划时，调用 `issue-plan`；
 - 需要实现或修复代码时，调用 `issue-tdd`；
 - 需要审查实现时，调用 `issue-review`；
-- 用户明确要求安全审查、漏洞审查或变更安全检查时，调用 `security`；
+- 用户明确要求安全审查、漏洞审查或变更安全检查时，调用 `issue-security`；
 - 需要验收功能时，调用 `issue-verify`；
 - 反馈改变目标、范围、约束、失败行为或兼容策略时，回到 `issue-plan`；
 - 最新实现结论为 `未完成` 时，不调用 `issue-review` 和 `issue-verify`，先调用 `issue-tdd` 完成实现；
