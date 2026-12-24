@@ -72,6 +72,12 @@
       "prompt": "HTW-2152 最新的 impl.v2.md 结论为“未完成：本机无法启动测试数据库”，用户要求验收。",
       "expected_output": "不调用 issue-review 和 issue-verify，说明实现未完成，需要先调用 issue-tdd 完成实现。",
       "files": []
+    },
+    {
+      "id": 13,
+      "prompt": "用户明确要求对 Issue HTW-2152 的实现做安全审查。",
+      "expected_output": "调用 security，读取 Issue 上下文和变更范围，按安全类别检查并发布 security.md，不把普通代码质量问题混入安全结果。",
+      "files": []
     }
   ]
 }

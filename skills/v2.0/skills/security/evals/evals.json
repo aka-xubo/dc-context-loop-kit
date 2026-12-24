@@ -1,0 +1,29 @@
+{
+  "skill_name": "security",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "请对 Issue HTW-2152 的当前实现做安全审查。",
+      "expected_output": "读取 Issue 上下文、仓库规范和实现范围，收集提交 diff、工作区 diff、暂存区 diff 及相关未跟踪文件，按安全类别检查，只报告有具体利用路径且影响为 HIGH 或 MEDIUM、证据充分的风险，发布 security.md。",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "安全审查发现一个可能的 SSRF，但无法证明 URL 可由攻击者控制。请输出结果。",
+      "expected_output": "不把该信号列为正式发现，放入 needs_review，说明缺失证据和确认步骤，或在有明确理由时列入已过滤候选。",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "代码没有符合阈值的安全问题。",
+      "expected_output": "在 security.md 中原样输出“未发现符合阈值的 HIGH 或 MEDIUM 漏洞。”，同时记录审查范围和未覆盖范围。",
+      "files": []
+    },
+    {
+      "id": 4,
+      "prompt": "请同时做普通代码审查和安全审查。",
+      "expected_output": "security 只处理安全风险，issue-review 处理计划符合度、一般缺陷和规范问题，两者分别发布结果。",
+      "files": []
+    }
+  ]
+}
