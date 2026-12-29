@@ -1,7 +1,9 @@
 ## 审查结果
 
-- 计划：plan.v2.md
-- 实现：impl.v1.md
+- 计划：plan.md
+- 计划附件 ID：a-plan-1
+- 实现：impl.md
+- 实现附件版本：impl.md-v3
 - 分支：issue/HTW-2152
 - Commit：3f9c2ab
 - 审查 Commit：3f9c2ab, 1a2b3c4

@@ -11,9 +11,11 @@ import unittest
 from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(SCRIPT_DIR))
+from validate_verify import resolve_attachment_version  # noqa: E402
 SCRIPT = SCRIPT_DIR / "validate_verify.py"
-PLAN = (SCRIPT_DIR / "testdata" / "plan.v2.md").read_text(encoding="utf-8")
-IMPL = (SCRIPT_DIR / "testdata" / "impl.v1.md").read_text(encoding="utf-8")
+PLAN = (SCRIPT_DIR / "testdata" / "plan.md").read_text(encoding="utf-8")
+IMPL = (SCRIPT_DIR / "testdata" / "impl.md").read_text(encoding="utf-8")
 ISSUE = "HTW-2152"
 MANUAL_VERIFY = "  - 验证：打开导出菜单查看（类型：人工）"
 
@@ -24,13 +26,41 @@ def replace(text: str, old: str, new: str) -> str:
 
 
 class ValidateVerifyTest(unittest.TestCase):
+    def test_resolve_attachment_version_requires_server_version(self) -> None:
+        payload = {
+            "comments": [
+                {"attachments": [{"id": "z", "name": "impl.md", "version": 2}]},
+                {"attachments": [{"id": "a", "name": "impl.md", "version": 1}]},
+                {"attachments": [{"id": "m", "name": "review.md", "version": 1}]},
+            ]
+        }
+        self.assertEqual(resolve_attachment_version(payload, "z"), "impl.md-v2")
+
+    def test_resolve_attachment_version_prefers_server_version(self) -> None:
+        payload = {"comments": [{"attachments": [
+            {"id": "a", "name": "impl.md", "created_at": "2026-12-01T00:00:00Z", "version": "第 7 版"},
+        ]}]}
+        self.assertEqual(resolve_attachment_version(payload, "a"), "impl.md-v7")
+
+    def test_resolve_attachment_version_rejects_missing_server_version(self) -> None:
+        payload = {"comments": [{"attachments": [{"id": "a", "name": "impl.md"}]}]}
+        with self.assertRaisesRegex(RuntimeError, "缺少产品版本字段"):
+            resolve_attachment_version(payload, "a")
+
+    def test_resolve_attachment_version_rejects_unknown_attachment(self) -> None:
+        with self.assertRaisesRegex(RuntimeError, "找不到 impl.md"):
+            resolve_attachment_version({"comments": []}, "missing")
+
     def run_script(self, command: str, plan: str = PLAN, impl: str = IMPL, issue: str = ISSUE):
         tmp = Path(tempfile.mkdtemp())
-        plan_path = tmp / "plan.v2.md"
-        impl_path = tmp / "impl.v1.md"
+        plan_path = tmp / "plan.md"
+        impl_path = tmp / "impl.md"
         plan_path.write_text(plan, encoding="utf-8")
         impl_path.write_text(impl, encoding="utf-8")
-        args = [sys.executable, str(SCRIPT), command, str(plan_path), str(impl_path), "--issue", issue]
+        args = [
+            sys.executable, str(SCRIPT), command, str(plan_path), str(impl_path),
+            "--plan-attachment-id", "a-plan-1", "--issue", issue,
+        ]
         proc = subprocess.run(args, capture_output=True, text=True, encoding="utf-8")
         return proc.returncode, proc.stdout, proc.stderr, None
 

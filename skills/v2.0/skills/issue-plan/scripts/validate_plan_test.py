@@ -31,7 +31,7 @@ class ValidatePlanTest(unittest.TestCase):
         complexity_basis: str = "跨前后端两个模块，已有导出器范式可复用",
         verifiability: int = 2,
         verifiability_basis: str = "主要目标可自动验证，入口展示需要人工观察",
-        name: str = "plan.v1.md",
+        name: str = "plan.md",
     ) -> tuple[int, str, str, Path]:
         tmp = Path(tempfile.mkdtemp())
         plan = tmp / name
@@ -61,14 +61,14 @@ class ValidatePlanTest(unittest.TestCase):
         self.assertEqual(result["complexity"]["score"], 2)
         self.assertEqual(result["verifiability"],
                          {"score": 2, "basis": "主要目标可自动验证，入口展示需要人工观察；自动 5 项，人工 1 项，未知 0 项"})
-        self.assertEqual(result["version"], 1)
+        self.assertNotIn("version", result)
         self.assertIn("| 清晰度 | 2 | 目标明确，仍有一条业务规则待定 |",
                       summary.read_text(encoding="utf-8"))
 
-    def test_later_version(self) -> None:
-        code, stdout, stderr, _ = self.run_script(EXAMPLE, name="plan.v2.md")
+    def test_fixed_name(self) -> None:
+        code, stdout, stderr, _ = self.run_script(EXAMPLE, name="plan.md")
         self.assertEqual(code, 0, stderr)
-        self.assertEqual(json.loads(stdout)["version"], 2)
+        self.assertNotIn("version", json.loads(stdout))
 
     def test_unconfirmed_goal_is_allowed(self) -> None:
         text = replace(EXAMPLE, "直接在表格软件中筛选", "直接在表格软件中筛选（状态：PROPOSED）")

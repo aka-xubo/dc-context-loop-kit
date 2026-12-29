@@ -14,11 +14,27 @@ from pathlib import Path
 SCRIPT_DIR = Path(__file__).resolve().parent
 SCRIPT = SCRIPT_DIR / "finish.py"
 BODY = (SCRIPT_DIR / "testdata" / "review-body.md").read_text(encoding="utf-8")
-REVIEW = (SCRIPT_DIR / "testdata" / "review.v1.md").read_text(encoding="utf-8")
+REVIEW = (SCRIPT_DIR / "testdata" / "review.md").read_text(encoding="utf-8")
 SUMMARY = (SCRIPT_DIR / "testdata" / "summary.md").read_text(encoding="utf-8")
 ISSUE = "HTW-2152"
 
 FAKE_MULTICA = """#!/bin/sh
+case "$1 $2 $3" in
+  "issue comment list")
+    printf '[{"id":"c-old","attachments":[{"id":"impl-1","name":"impl.md","version":"3"}]}]\\n'
+    exit 0 ;;
+  "issue property set")
+    for arg in "$@"; do
+      [ "$prev" = "--value" ] && printf '%s' "$arg" > "$FAKE_MULTICA_LOG.property"
+      prev="$arg"
+    done
+    echo '{}'
+    exit 0 ;;
+  "issue property list")
+    value=$(cat "$FAKE_MULTICA_LOG.property" 2>/dev/null)
+    printf '[{"name":"代码审查结论","display":"%s"}]\\n' "$value"
+    exit 0 ;;
+esac
 case "$1 $2" in
   "issue status")
     printf '%s\\n' "$@" > "$FAKE_MULTICA_LOG.status"
@@ -40,7 +56,7 @@ for arg in "$@"; do
   prev="$arg"
 done
 if [ -n "$FAKE_MULTICA_FAIL" ]; then echo "server error" >&2; exit 1; fi
-echo '{"id": "c-1"}'
+echo '{"id":"c-1","attachments":[{"id":"review-1","name":"review.md","version":"4"}]}'
 """
 
 
@@ -71,13 +87,15 @@ class FinishTest(unittest.TestCase):
             env["FAKE_STATUS_READBACK"] = readback
         if overrides.pop("fail_status", False):
             env["FAKE_STATUS_FAIL"] = "1"
-        options = {"impl": "impl.v1.md", "plan": "plan.v2.md", "branch": "issue/HTW-2152", "commit": "3f9c2ab"}
+        options = {"impl": "impl.md", "impl-attachment-id": "impl-1",
+                   "plan": "plan.md", "plan-attachment-id": "a-plan-1",
+                   "branch": "issue/HTW-2152", "commit": "3f9c2ab"}
         options.update(overrides)
         args = [sys.executable, str(SCRIPT), ISSUE]
         for name, value in options.items():
             args += [f"--{name}", value]
         if blocked is None:
-            args += ["--commits", "3f9c2ab", "1a2b3c4", "--version", "1", "--body", str(self.body)]
+            args += ["--commits", "3f9c2ab", "1a2b3c4", "--body", str(self.body)]
         else:
             args += ["--blocked", blocked]
         args += ["--cleanup", str(self.ops)]
@@ -104,9 +122,11 @@ class FinishTest(unittest.TestCase):
         self.assertEqual(code, 0, stderr)
         self.assertIsNone(self.status_call())
         self.assertNotIn("status", result)
+        self.assertEqual(result["property"], "通过|impl.md-v3|review.md-v4")
         code, result, stderr = self.run_finish(blocked="fetch 失败")
         self.assertEqual(code, 0, stderr)
         self.assertIsNone(self.status_call())
+        self.assertEqual(result["property"], "未完成|impl.md-v3")
 
     def test_publish_failure_does_not_change_status(self):
         code, _, _ = self.run_finish(fail_publish=True)
@@ -123,7 +143,7 @@ class FinishTest(unittest.TestCase):
         code, result, _ = self.run_finish(readback="in_review")
         self.assertEqual(code, 3)
         self.assertIn("读回不一致", result["error"])
-        self.assertEqual(result["comment"], {"id": "c-1"})
+        self.assertEqual(result["comment"]["id"], "c-1")
 
     def published(self, kind: str) -> str:
         return Path(f"{self.log}.{kind}").read_text(encoding="utf-8")
@@ -140,6 +160,10 @@ class FinishTest(unittest.TestCase):
         self.assertEqual(self.published("review"), REVIEW)
         self.assertEqual(self.published("summary"), SUMMARY)
         self.assertEqual(result["conclusion"], "有阻塞问题")
+        self.assertEqual(result["property"], "不通过|impl.md-v3|review.md-v4")
+        self.assertEqual(result["property_readback"], "不通过|impl.md-v3|review.md-v4")
+        self.assertEqual(result["impl_version"], "impl.md-v3")
+        self.assertEqual(result["review_version"], "review.md-v4")
         self.assertEqual([b["id"] for b in result["blocking"]], ["#3", "#1"])
         self.assertEqual(result["counts"], {"计划": 2, "缺陷": 1, "规范": 1})
         self.assertNotRegex(self.published("review"), r"\b[RDG][1-9]")
@@ -149,6 +173,7 @@ class FinishTest(unittest.TestCase):
         code, result, stderr = self.run_finish(self.non_blocking_body())
         self.assertEqual(code, 0, stderr)
         self.assertEqual(result["conclusion"], "无阻塞问题")
+        self.assertEqual(result["property"], "通过|impl.md-v3|review.md-v4")
         self.assertIn("- 结论：无阻塞问题\n- 级别合计：P0 0 · P1 0 · P2 3 · P3 1", self.published("review"))
         self.assertIn("### 阻塞问题\n\n- 无", self.published("summary"))
 
@@ -220,7 +245,7 @@ class FinishTest(unittest.TestCase):
         self.assertNotIn("发现编号应为", stderr)
 
     def test_bad_arguments_are_rejected(self):
-        for overrides, message in (({"plan": "plan.md"}, "计划文件名"), ({"impl": "report.md"}, "实现文件名"),
+        for overrides, message in (({"plan": "other.md"}, "计划文件名"), ({"impl": "report.md"}, "实现文件名"),
                                    ({"commit": "HEAD"}, "实现 Commit 必须是")):
             with self.subTest(overrides=overrides):
                 code, _, stderr = self.run_finish(**overrides)

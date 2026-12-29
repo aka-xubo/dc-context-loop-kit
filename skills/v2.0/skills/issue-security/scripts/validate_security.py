@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""校验 security-body.md，按发现和覆盖情况计算审查结论。"""
+"""校验 security-body.md，按发现和覆盖情况计算三值安全审查结论。"""
 
 from __future__ import annotations
 
@@ -14,12 +14,16 @@ FINDING_FIELDS = {
         "严重性", "置信度", "类别", "位置", "攻击者", "前置条件", "可控输入",
         "数据流", "现有控制", "证据", "利用路径", "影响", "归因", "修复建议", "独立复核",
     ),
-    "待验证风险": ("位置", "缺失证据", "确认步骤", "潜在影响"),
+    "待确认项": ("位置", "缺失证据", "确认步骤", "待确认影响", "影响门禁判断"),
     "已驳回候选": ("位置", "理由", "证据"),
 }
 SECTIONS = ("审查范围", "威胁模型", "覆盖清单", "安全检查", *FINDING_FIELDS, "结论和限制")
 FILE_ROW = re.compile(r"- `([^`]+)`[：:]\s*(reviewed|not_applicable|excluded|unavailable)[，,]\s*(\S.*)")
 CHECK_ROW = re.compile(r"- (.+?)[：:]\s*(reviewed|not_applicable|unavailable)[，,]\s*(\S.*)（证据：(\S.*)）")
+SEVERITY_RANK = {"INFORMATIONAL": 0, "LOW": 1, "MEDIUM": 2, "HIGH": 3, "CRITICAL": 4}
+SEVERITIES = set(SEVERITY_RANK)
+CONFIDENCES = {"HIGH", "MEDIUM", "LOW"}
+DEFAULT_GATE = "HIGH"
 
 
 @dataclass
@@ -28,23 +32,29 @@ class Review:
     checks: dict[str, str]
     confirmed: dict[str, str]
     pending: dict[str, str]
+    pending_gate: dict[str, str]
     rejected: int
+    scope_complete: bool
 
     @property
     def complete(self) -> bool:
-        return "unavailable" not in self.files.values() and "unavailable" not in self.checks.values()
+        return (
+            self.scope_complete
+            and "unavailable" not in self.files.values()
+            and "unavailable" not in self.checks.values()
+        )
+
+    @property
+    def blocking(self) -> bool:
+        return any(SEVERITY_RANK[level] >= SEVERITY_RANK[DEFAULT_GATE] for level in self.confirmed.values())
 
     @property
     def conclusion(self) -> str:
-        if any(level in {"CRITICAL", "HIGH"} for level in self.confirmed.values()):
-            return "有高风险发现"
-        if self.confirmed:
-            return "有中风险发现"
-        if self.pending:
-            return "需要补充证据"
-        if not self.complete:
-            return "范围不完整"
-        return "未发现达到阈值的安全漏洞"
+        if self.blocking:
+            return "不通过"
+        if not self.complete or any(value == "是" for value in self.pending_gate.values()):
+            return "未完成"
+        return "通过"
 
     def totals(self) -> dict[str, str]:
         files = Counter(self.files.values())
@@ -54,7 +64,7 @@ class Review:
             "文件": f"纳入 {files['reviewed'] + files['not_applicable']} · 排除 {files['excluded']} · 未覆盖 {files['unavailable']}",
             "检查类别": " · ".join(f"{key} {count}" for key, count in Counter(self.checks.values()).items()),
             "正式发现": str(len(self.confirmed)),
-            "待验证风险": str(len(self.pending)),
+            "待确认项": str(len(self.pending)),
             "已驳回候选": str(self.rejected),
         }
 
@@ -157,7 +167,7 @@ def parse_body(body: str) -> Review:
     checks = statuses(sections["安全检查"], "安全检查", CHECK_ROW)
     if not checks:
         raise ValueError("安全检查至少记录一个检查类别")
-    review = Review(files, checks, {}, {}, 0)
+    review = Review(files, checks, {}, {}, {}, 0, scope_values["覆盖完整"] == "是")
     seen = set()
     for name, required in FINDING_FIELDS.items():
         if sections[name] == ["- 无"]:
@@ -172,22 +182,27 @@ def parse_body(body: str) -> Review:
             seen.add(number)
             values = fields(rows, number, required)
             if name == "正式发现":
-                if values["严重性"] not in {"CRITICAL", "HIGH", "MEDIUM"}:
-                    raise ValueError(f"{number} 严重性应为 CRITICAL、HIGH 或 MEDIUM")
-                if values["置信度"] not in {"HIGH", "MEDIUM"}:
-                    raise ValueError(f"{number} 置信度应为 HIGH 或 MEDIUM")
+                if values["严重性"] not in SEVERITIES:
+                    raise ValueError(f"{number} 严重性应为 CRITICAL、HIGH、MEDIUM、LOW 或 INFORMATIONAL")
+                if values["置信度"] not in CONFIDENCES:
+                    raise ValueError(f"{number} 置信度应为 HIGH、MEDIUM 或 LOW")
                 if not re.fullmatch(r"(新增|放大)[，,]\s*\S.*", values["归因"]):
                     raise ValueError(f"{number} 归因需说明本次新增或放大的依据")
                 if not re.fullmatch(r"已确认[，,]\s*\S.*", values["独立复核"]):
                     raise ValueError(f"{number} 独立复核需写明确认依据")
                 review.confirmed[number] = values["严重性"]
-            elif name == "待验证风险":
-                if "严重性" in values:
-                    raise ValueError(f"{number} 待验证风险不能分配严重性")
+            elif name == "待确认项":
+                if values["影响门禁判断"] not in {"是", "否"}:
+                    raise ValueError(f"{number} 影响门禁判断必须为“是”或“否”")
                 review.pending[number] = values["缺失证据"]
+                review.pending_gate[number] = values["影响门禁判断"]
             else:
                 review.rejected += 1
-    conclusion = fields(sections["结论和限制"], "结论和限制", ("结论", "说明"))
+    conclusion = fields(sections["结论和限制"], "结论和限制", ("门禁级别", "结论", "说明"))
+    if conclusion["门禁级别"] != DEFAULT_GATE:
+        raise ValueError(f"门禁级别必须为 {DEFAULT_GATE}")
+    if conclusion["结论"] not in {"通过", "不通过", "未完成"}:
+        raise ValueError("结论必须为“通过”、“不通过”或“未完成”")
     if conclusion["结论"] != review.conclusion:
         raise ValueError(f"结论与审查记录不一致：应为“{review.conclusion}”")
     return review

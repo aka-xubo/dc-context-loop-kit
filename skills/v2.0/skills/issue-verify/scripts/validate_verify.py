@@ -2,7 +2,8 @@
 """Issue Verify 的材料读取、验收记录解析和总结评论生成。
 
 用法：
-  python3 validate_verify.py items <plan> <impl> --issue <issue_no>
+  python3 validate_verify.py items <plan.md> <impl.md> \
+    --plan-attachment-id <附件 ID> --issue <issue_no>
 
 items 确认计划和实现文件属于当前 Issue，列出计划中的自动验收项，并返回实现的远端、分支和 Commit。
 其余函数供 finish.py 使用。
@@ -18,10 +19,10 @@ import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
-PLAN_NAME_RE = re.compile(r"^plan\.v[1-9]\d*\.md$")
-IMPL_NAME_RE = re.compile(r"^impl\.v[1-9]\d*\.md$")
+PLAN_NAME_RE = re.compile(r"^plan\.md$")
+IMPL_NAME_RE = re.compile(r"^impl\.md$")
 LABEL_RE = re.compile(r"^- (?P<label>[^：:]+)[：:](?P<rest>.*)$")
 CHILD_RE = re.compile(r"^\s{2,}- (?P<text>.+)$")
 VERIFY_RE = re.compile(
@@ -117,7 +118,7 @@ def load_plan(path: Path, issue: str, errors: List[str]) -> Plan:
     if not path.is_file():
         raise UsageError(f"找不到计划文件：{path}")
     if not PLAN_NAME_RE.match(path.name):
-        errors.append(f"计划文件名必须为 plan.v<n>.md：{path.name}")
+        errors.append(f"计划文件名必须为 plan.md：{path.name}")
     lines = path.read_text(encoding="utf-8").splitlines()
     plan = Plan(name=path.name)
     if lines and lines[0].startswith("# "):
@@ -132,14 +133,18 @@ def load_plan(path: Path, issue: str, errors: List[str]) -> Plan:
     return plan
 
 
-def parse_impl(path: Path, plan: Plan, errors: List[str]) -> Dict[str, str]:
+def parse_impl(path: Path, plan: Plan, errors: List[str], plan_attachment_id: str = "") -> Dict[str, str]:
     if not path.is_file():
         raise UsageError(f"找不到实现文件：{path}")
     if not IMPL_NAME_RE.match(path.name):
-        errors.append(f"实现文件名必须为 impl.v<n>.md：{path.name}")
+        errors.append(f"实现文件名必须为 impl.md：{path.name}")
     fields = parse_labels(path.read_text(encoding="utf-8").splitlines())
     if fields.get("计划") != plan.name:
         errors.append(f"实现文件需要写本次使用的计划 {plan.name}")
+    if not fields.get("计划附件 ID", "").strip():
+        errors.append("实现文件缺少计划附件 ID，无法确认验收使用的是 TDD 实际采用的计划")
+    if plan_attachment_id and fields.get("计划附件 ID") != plan_attachment_id:
+        errors.append("实现文件的计划附件 ID 与命令参数不一致")
     if not COMMIT_RE.match(fields.get("Commit", "")):
         errors.append("实现文件 Commit 必须是 7 到 40 位小写十六进制")
     return fields
@@ -200,18 +205,153 @@ def check_body(plan: Plan, body: str, errors: List[str]) -> Dict[str, Dict[str, 
 
 
 def conclusion_of(records: Dict[str, Dict[str, str]]) -> str:
-    """有未执行项时为未完成，否则有不通过项时为不通过，否则为全部通过。"""
+    """有未执行项时为未完成，否则有不通过项时为不通过，否则为通过。"""
     not_run = [item_id for item_id, r in records.items() if r["result"].startswith("未执行")]
     if not_run:
         return f"未完成：{'、'.join(not_run)} 未执行"
     if any(r["result"] == "不通过" for r in records.values()):
         return "不通过"
-    return "全部通过"
+    return "通过"
 
 
 def property_value(conclusion: str) -> str:
-    """验收结论字段只存固定值，去掉“未完成：”后的原因。"""
+    """返回需求验收结论的固定部分。"""
     return conclusion.split("：", 1)[0]
+
+
+def _first_value(data: Dict[str, Any], keys: Tuple[str, ...]) -> Any:
+    for key in keys:
+        value = data.get(key)
+        if value not in (None, ""):
+            return value
+    return None
+
+
+def _comment_rows(payload: Any) -> List[Dict[str, Any]]:
+    if isinstance(payload, list):
+        return [row for row in payload if isinstance(row, dict)]
+    if not isinstance(payload, dict):
+        return []
+    for key in ("comments", "data", "items", "results"):
+        value = payload.get(key)
+        if isinstance(value, list):
+            return [row for row in value if isinstance(row, dict)]
+        if isinstance(value, dict):
+            rows = _comment_rows(value)
+            if rows:
+                return rows
+    return []
+
+
+def _attachment_rows(payload: Any) -> List[Dict[str, Any]]:
+    rows: List[Dict[str, Any]] = []
+    if isinstance(payload, dict):
+        direct = _first_value(payload, ("attachments", "files"))
+        if isinstance(direct, list):
+            rows.extend(row for row in direct if isinstance(row, dict))
+    for comment in _comment_rows(payload):
+        comment_created_at = _first_value(comment, ("created_at", "createdAt"))
+        attachments = _first_value(comment, ("attachments", "files"))
+        if not isinstance(attachments, list):
+            continue
+        for attachment in attachments:
+            if not isinstance(attachment, dict):
+                continue
+            row = dict(attachment)
+            if not _first_value(row, ("created_at", "createdAt")) and comment_created_at:
+                row["_comment_created_at"] = comment_created_at
+            rows.append(row)
+    return rows
+
+
+def _version_number(value: Any) -> Optional[int]:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value if value > 0 else None
+    if isinstance(value, float) and value.is_integer() and value > 0:
+        return int(value)
+    if isinstance(value, str):
+        match = re.search(r"(?<!\d)(\d+)(?!\d)", value)
+        if match:
+            number = int(match.group(1))
+            return number if number > 0 else None
+    return None
+
+
+def resolve_attachment_version(payload: Any, attachment_id: str, filename: str = "impl.md") -> str:
+    """从指定附件的服务端版本字段解析产品展示版本。"""
+    candidates: List[Dict[str, Any]] = []
+    for attachment in _attachment_rows(payload):
+        name = _first_value(attachment, ("name", "filename", "file_name", "original_name"))
+        if name == filename:
+            candidates.append(attachment)
+
+    target = next(
+        (
+            attachment
+            for attachment in candidates
+            if str(_first_value(attachment, ("id", "attachment_id", "file_id"))) == str(attachment_id)
+        ),
+        None,
+    )
+    if target is None:
+        raise RuntimeError(f"评论附件中找不到 {filename}，附件 ID：{attachment_id}")
+
+    direct_version = _first_value(target, ("version", "display_version", "version_number", "attachment_version"))
+    number = _version_number(direct_version)
+    if number is None:
+        if direct_version in (None, ""):
+            raise RuntimeError(f"{filename} 附件缺少产品版本字段")
+        raise RuntimeError(f"{filename} 附件版本字段无法解析：{direct_version}")
+    return f"{filename}-v{number}"
+
+
+def _find_attachment(payload: Any, filename: str) -> Dict[str, Any]:
+    candidates = [
+        attachment for attachment in _attachment_rows(payload)
+        if _first_value(attachment, ("name", "filename", "file_name", "original_name")) == filename
+    ]
+    if not candidates:
+        raise RuntimeError(f"发布结果中找不到 {filename} 附件")
+    return candidates[0]
+
+
+def _attachment_version(attachment: Dict[str, Any], filename: str) -> str:
+    value = _first_value(attachment, ("version", "display_version", "version_number", "attachment_version"))
+    number = _version_number(value)
+    if number is None:
+        if value in (None, ""):
+            raise RuntimeError(f"{filename} 附件缺少产品版本字段")
+        raise RuntimeError(f"{filename} 附件版本字段无法解析：{value}")
+    return f"{filename}-v{number}"
+
+
+def resolve_published_attachment_version(published: Any, filename: str, comments: Any = None) -> str:
+    """读取本次评论返回的报告附件版本，必要时按评论 ID回读同一条评论。"""
+    try:
+        return _attachment_version(_find_attachment(published, filename), filename)
+    except RuntimeError:
+        comment_id = _first_value(published, ("id", "comment_id", "commentId")) if isinstance(published, dict) else None
+        if comment_id is None or comments is None:
+            raise
+        rows = _comment_rows(comments)
+        matched = next(
+            (
+                row for row in rows
+                if str(_first_value(row, ("id", "comment_id", "commentId"))) == str(comment_id)
+            ),
+            None,
+        )
+        if matched is None:
+            raise RuntimeError(f"发布评论中找不到 {filename} 附件")
+        return _attachment_version(_find_attachment(matched, filename), filename)
+
+
+def property_value_with_version(conclusion: str, impl_version: str, report_version: Optional[str] = None) -> str:
+    """把固定验收结论、实现版本和验收报告版本组成字段值。"""
+    value = f"{property_value(conclusion)}|{impl_version}"
+    return f"{value}|{report_version}" if report_version else value
 
 
 def counts_of(records: Dict[str, Dict[str, str]]) -> Dict[str, object]:
@@ -233,7 +373,9 @@ def render_summary(result: Dict[str, object]) -> str:
         "",
         f"- 验收：{result['verify']}",
         f"- 计划：{result['plan']}",
+        *( [f"- 计划附件 ID：{result['plan_attachment_id']}"] if result.get("plan_attachment_id") else [] ),
         f"- 实现：{result['impl']}",
+        *( [f"- 实现附件版本：{result['impl_version']}"] if result.get("impl_version") else [] ),
         f"- Commit：{result['commit']}",
         f"- 结论：{result['conclusion']}",
     ]
@@ -269,13 +411,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     items = sub.add_parser("items", help="读取计划并列出自动验收项")
     items.add_argument("plan", type=Path)
     items.add_argument("impl", type=Path)
+    items.add_argument("--plan-attachment-id", required=True)
     items.add_argument("--issue", required=True)
     args = parser.parse_args(argv)
 
     errors: List[str] = []
     try:
         plan = load_plan(args.plan, args.issue, errors)
-        impl_fields = parse_impl(args.impl, plan, errors)
+        impl_fields = parse_impl(args.impl, plan, errors, args.plan_attachment_id)
     except (UsageError, OSError, UnicodeDecodeError) as exc:
         print(f"错误：{exc}", file=sys.stderr)
         return 2

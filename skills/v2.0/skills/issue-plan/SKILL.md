@@ -11,11 +11,11 @@ metadata:
 
 把一个 Issue 的上下文转换为一份可用于实现和功能验收的计划，并给出三项评分。计划提供业务目标、用户可观察结果和失败边界，供实现和功能验收共同理解。每次运行产出三项结果：
 
-1. **计划文件** `plan.v<n>.md`：按计划骨架整理的完整计划，作为总结评论的附件上传；`<n>` 是本 Issue 第几次产出计划；
-2. **总结评论**：包含计划版本、三项评分及依据和待确认项；
+1. **计划文件** `plan.md`：按计划骨架整理的完整计划，作为总结评论的附件上传；
+2. **总结评论**：包含本次计划、三项评分及依据和待确认项；
 3. **Issue 扩展字段**：把 `清晰度`、`复杂度`、`可验证性` 三个字段更新为本次评分。
 
-本技能负责从上下文到上述结果的完整过程：找缺口、调研代码、设计方案、向用户确认、评分、写作、校验和发布。第 1 到第 4 步在与用户的对话中完成，不发布评论；方案定稿后，第 5 到第 7 步一次性发布。已有计划时，模型基于现有计划和最新上下文做必要修改，保留未受影响的内容并生成递增的新版本。是否重新调研、重新提问和重新确认，由模型根据变化决定。除确定版本号外，它不读取 Issue，不修改代码，也不判断 Issue 能否交给 Agent 独立执行。
+本技能负责从上下文到上述结果的完整过程：找缺口、调研代码、设计方案、向用户确认、评分、写作、校验和发布。第 1 到第 4 步在与用户的对话中完成，不发布评论；方案定稿后，第 5 到第 7 步一次性发布。已有计划时，模型基于产品交付物中同名 `plan.md` 的版本和最新上下文做必要修改，发布时仍使用固定文件名。是否重新调研、重新提问和重新确认，由模型根据变化决定。它不读取 Issue，不修改代码，也不判断 Issue 能否交给 Agent 独立执行。
 
 ## 输入
 
@@ -76,12 +76,12 @@ metadata:
 
 在当前工作目录内使用本次运行的操作目录。临时文件只用于本次发布，完成后清理，不提交 Git。
 
-确定版本号：发布前运行 `multica issue comment list <issue_no> --full --output json`，在返回的全部评论附件中查找名为 `plan.v<k>.md` 的附件，`<n>` 取最大的 `<k>` 加 1；没有时 `<n>` 为 1。不使用 Issue 上下文中的附件清单确定版本号。命令失败时停止并报告原始错误。
+发布前运行 `multica issue comment list <issue_no> --full --output json`，确认同名 `plan.md` 的附件和产品展示版本。版本由产品按同名附件的 `created_at` 升序、同时间按附件 ID 升序计算，不能通过改文件名自行编码。命令失败时停止并报告原始错误。
 
-按计划骨架生成 `<operation-dir>/plan.v<n>.md`，然后运行校验：
+按计划骨架生成 `<operation-dir>/plan.md`，然后运行校验：
 
 ```bash
-python3 <skill-dir>/scripts/validate_plan.py <operation-dir>/plan.v<n>.md \
+python3 <skill-dir>/scripts/validate_plan.py <operation-dir>/plan.md \
   --issue <issue_no> \
   --clarity <1-3> \
   --clarity-basis "<清晰度判断理由>" \
@@ -103,7 +103,7 @@ python3 <skill-dir>/scripts/validate_plan.py <operation-dir>/plan.v<n>.md \
 ```bash
 multica issue comment add <issue_no> \
   --content-file <operation-dir>/summary.md \
-  --attachment <operation-dir>/plan.v<n>.md \
+  --attachment <operation-dir>/plan.md \
   --output json
 ```
 
@@ -137,7 +137,7 @@ multica issue property list <issue_no> --output json
 
 - Issue No；
 - 评论 ID 和附件 ID；
-- 计划版本号；
+- 产品展示的同名附件版本（如返回）；
 - 三项评分及依据；
 - 每个评分字段的写入和读回结果；
 - 待确认项列表；

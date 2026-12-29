@@ -12,7 +12,7 @@ from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 SCRIPT = SCRIPT_DIR / "validate_report.py"
-PLAN = (SCRIPT_DIR / "testdata" / "plan.v2.md").read_text(encoding="utf-8")
+PLAN = (SCRIPT_DIR / "testdata" / "plan.md").read_text(encoding="utf-8")
 ISSUE = "HTW-2152"
 
 
@@ -22,7 +22,7 @@ def replace(text: str, old: str, new: str) -> str:
 
 
 class ValidateReportTest(unittest.TestCase):
-    def run_script(self, command: str, plan: str = PLAN, name: str = "plan.v2.md", issue: str = ISSUE) -> tuple:
+    def run_script(self, command: str, plan: str = PLAN, name: str = "plan.md", issue: str = ISSUE) -> tuple:
         tmp = Path(tempfile.mkdtemp())
         plan_path = tmp / name
         plan_path.write_text(plan, encoding="utf-8")
@@ -70,13 +70,13 @@ class ValidateReportTest(unittest.TestCase):
         self.assertIn("计划与 Issue 不一致", stderr)
 
     def test_items_rejects_bad_plan_name(self):
-        code, _, stderr = self.run_script("items", name="plan.md")
+        code, _, stderr = self.run_script("items", name="other.md")
         self.assertEqual(code, 1)
-        self.assertIn("计划文件名必须为 plan.v<n>.md", stderr)
+        self.assertIn("计划文件名必须为 plan.md", stderr)
 
     def test_items_missing_plan_is_usage_error(self):
         proc = subprocess.run(
-            [sys.executable, str(SCRIPT), "items", "/nonexistent/plan.v1.md", "--issue", ISSUE],
+            [sys.executable, str(SCRIPT), "items", "/nonexistent/plan.md", "--issue", ISSUE],
             capture_output=True, text=True, encoding="utf-8",
         )
         self.assertEqual(proc.returncode, 2)

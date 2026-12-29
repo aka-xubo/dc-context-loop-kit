@@ -9,15 +9,16 @@ metadata:
 
 ## 目标
 
-审查本 Issue 的 commit，找出单元测试证明不了的问题：与计划不符的改动、测试没覆盖的缺陷、违反仓库规范的写法。计划、缺陷、规范三个方向分开报告，每条发现都有可核对的依据和编号，产出 `review.v<n>.md` 及总结评论。
+审查本 Issue 的 commit，找出单元测试证明不了的问题：与计划不符的改动、测试没覆盖的缺陷、违反仓库规范的写法。计划、缺陷、规范三个方向分开报告，每条发现都有可核对的依据和编号，产出 `review.md`、总结评论和 `代码审查结论`。
 
 审查不运行代码，不修改代码、测试、计划和 Issue 字段，不向用户提问。结论为 `有阻塞问题` 时把 Issue 状态改为 `in_progress`，其他情况不改状态。
 
 ## 输入
 
 - **Issue 上下文**：包含 Issue Key、附件清单和项目仓库资源。下文的 `<issue_no>` 取自其中的 Issue Key；
-- **实现文件**：附件中版本号最大的 `impl.v<m>.md`；
-- **计划**：实现文件 `计划` 字段指向的 `plan.v<k>.md`。
+- **实现文件**：附件中最新同名附件 `impl.md`；
+- **实现附件 ID**：当前使用的 `impl.md` 附件 ID，记为 `<实现附件 ID>`；
+- **计划**：实现文件中的 `计划附件 ID` 指向的那一个 `plan.md`。`计划` 字段必须为 `plan.md`，不能重新按最新同名附件选择。
 
 Issue 上下文中已有这些文件时直接使用；没有时下载：
 
@@ -25,7 +26,7 @@ Issue 上下文中已有这些文件时直接使用；没有时下载：
 multica attachment download <attachment-id> -o <operation-dir>/attachments/<attachment-id>
 ```
 
-文件保存为 `<operation-dir>/attachments/<attachment-id>/<原文件名>`。
+文件保存为 `<operation-dir>/attachments/<attachment-id>/<原文件名>`。先读取 `impl.md` 的 `计划附件 ID`，只下载这个 ID 对应的计划。缺少该字段时停止，不能猜测计划版本。
 
 以下情况停止并报告，不发布评论：缺少 Issue Key、实现文件或计划，下载失败，或实现文件的结论以 `未完成` 开头。
 
@@ -80,22 +81,36 @@ fetch 失败、Commit 不在 `origin/<分支>` 上，或没有找到本 Issue �
 
 ### 4. 发布
 
-确定版本号 `<n>`：运行 `multica issue comment list <issue_no> --full --output json`，在返回的全部评论附件中找名为 `review.v<k>.md` 的附件，`<n>` 取最大的 `<k>` 加 1，没有时为 1。命令失败时停止并报告原始错误。
+发布前运行 `multica issue comment list <issue_no> --full --output json`，读取当前 `<实现附件 ID>` 对应的 `impl.md` 服务端版本。新报告仍使用固定文件名 `review.md`，发布后从本次评论返回的附件版本字段读取 `review.md` 的服务端版本。
 
 参考 `references/review-template.md` 把审查记录写入 `<operation-dir>/review-body.md`，然后运行：
 
 ```bash
 python3 <skill-dir>/scripts/finish.py <issue_no> \
-  --impl <实现文件名> --plan <计划文件名> \
+  --impl impl.md --impl-attachment-id <实现附件 ID> \
+  --plan plan.md --plan-attachment-id <计划附件 ID> \
   --branch <分支> --commit <Commit> \
   --commits <第 1 步找到的 commit...> \
-  --version <n> --body <operation-dir>/review-body.md \
+  --body <operation-dir>/review-body.md \
   --cleanup <operation-dir>
 ```
 
-脚本校验审查记录，按 P0、P1 发现得出结论，统计级别合计和方向合计，生成审查文件和总结评论并发布。结论为 `有阻塞问题` 时，评论发布成功后用 `multica issue status <issue_no> in_progress --no-start` 把 Issue 退回 `in_progress` 并读回核对。最后删除临时文件，输出结果 JSON。校验失败时按报错修正 `review-body.md` 后重新运行，不通过删除发现或降低级别来绕过校验。
+脚本校验审查记录，按 P0、P1 发现得出结论，统计级别合计和方向合计，生成审查文件和总结评论并发布。正常发布后写入：
 
-无法开始审查时，把 `--commits`、`--version`、`--body` 换成 `--blocked "<原因和原始错误>"`，脚本发布标题为 `## Issue Review：未开始审查` 的说明评论，不带附件，不改状态。
+```text
+通过|impl.md-v<n>|review.md-v<n>
+不通过|impl.md-v<n>|review.md-v<n>
+```
+
+无法开始审查时写入：
+
+```text
+未完成|impl.md-v<n>
+```
+
+结论为 `有阻塞问题` 时，属性写入成功后用 `multica issue status <issue_no> in_progress --no-start` 把 Issue 退回 `in_progress` 并读回核对。最后删除临时文件，输出结果 JSON。校验失败时按报错修正 `review-body.md` 后重新运行，不通过删除发现或降低级别来绕过校验。
+
+无法开始审查时，把 `--commits`、`--body` 换成 `--blocked "<原因和原始错误>"`，脚本发布标题为 `## Issue Review：未开始审查` 的说明评论，不带附件，写入 `未完成|impl.md-v<n>`，不改状态。
 
 ## 结果
 

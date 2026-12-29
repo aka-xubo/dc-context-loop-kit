@@ -1,11 +1,13 @@
 ## 验收结果
 
-- 计划：plan.v2.md
-- 实现：impl.v1.md
+- 计划：plan.md
+- 计划附件 ID：a-plan-1
+- 实现：impl.md
+- 实现附件版本：impl.md-v2
 - Commit：3f9c2ab
 - 环境：https://orders.example.test
 - 版本：3f9c2ab（部署版本由用户提供，未核对）
-- 结论：全部通过
+- 结论：通过
 
 ### 环境准备
 

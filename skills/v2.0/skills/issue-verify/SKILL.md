@@ -1,6 +1,6 @@
 ---
 name: issue-verify
-description: 在真实运行环境中验收一个 Issue 已完成的实现：让实现 Commit 跑起来，通过真实接口、命令或页面逐项观察计划中的自动验收项，发布带验收文件的总结评论，并同步验收结论扩展属性。用户要求验收某个 Issue 时使用。要求已有 Issue 上下文。
+description: 在真实运行环境中验收一个 Issue 已完成的实现：让实现 Commit 跑起来，通过真实接口、命令或页面逐项观察计划中的自动验收项，发布带验收文件的总结评论，并同步需求验收结论扩展属性。用户要求验收某个 Issue 时使用。要求已有 Issue 上下文。
 metadata:
   version: "1.0.0"
 ---
@@ -9,17 +9,19 @@ metadata:
 
 ## 目标
 
-让实现 Commit 真正运行起来，通过真实入口逐项观察计划中的自动验收项是否成立，留下可复核的证据，产出 `verify.v<n>.md` 和总结评论，并把结论写入 Issue 的 `验收结论` 扩展属性。
+让实现 Commit 真正运行起来，通过真实入口逐项观察计划中的自动验收项是否成立，留下可复核的证据，产出 `verify.md` 和总结评论，并把结论写入 Issue 的 `需求验收结论` 扩展属性。
 
 一个验收项下任一行验证为 `自动` 时即为自动项。人工和未知项留给人处理，总结评论会列出它们的数量。
 
-验收不修改代码、测试、计划和 `验收结论` 以外的 Issue 字段，不向用户提问。结论为 `不通过` 时把 Issue 状态改为 `in_progress`；其他结论不改状态，也不把 Issue 改为 `done`，完成状态由人确认后设置。
+`未完成`表示验收没有形成完整结论，包括自动验收项未执行、环境启动失败，或计划没有自动验收项。
+
+验收不修改代码、测试、计划和 `需求验收结论` 以外的 Issue 字段，不向用户提问。结论为 `不通过` 时把 Issue 状态改为 `in_progress`；其他结论不改状态，也不把 Issue 改为 `done`，完成状态由人确认后设置。
 
 ## 输入
 
 - **Issue 上下文**：包含 Issue Key、附件清单和项目仓库资源。下文的 `<issue_no>` 取自其中的 Issue Key；
-- **实现文件**：附件中版本号最大的 `impl.v<m>.md`；
-- **计划**：实现文件 `计划` 字段指向的 `plan.v<k>.md`；
+- **实现文件**：附件中最新同名附件 `impl.md`，同时记录该附件 ID，记为 `<实现附件 ID>`；
+- **计划**：实现文件中的 `计划附件 ID` 指向的那一个 `plan.md`。`计划` 字段必须为 `plan.md`，不能重新按最新同名附件选择；
 - **访问地址**（可选）：用户提供的被测应用地址。
 
 Issue 上下文中已有这些文件时直接使用；没有时下载：
@@ -28,7 +30,7 @@ Issue 上下文中已有这些文件时直接使用；没有时下载：
 multica attachment download <attachment-id> -o <operation-dir>/attachments/<attachment-id>
 ```
 
-文件保存为 `<operation-dir>/attachments/<attachment-id>/<原文件名>`。
+文件保存为 `<operation-dir>/attachments/<attachment-id>/<原文件名>`。先读取 `impl.md` 的 `计划附件 ID`，只下载这个 ID 对应的计划。缺少该字段时停止，不能猜测计划版本。
 
 以下情况停止并报告，不发布评论：缺少 Issue Key、实现文件或计划，下载失败，或实现文件的结论以 `未完成` 开头。
 
@@ -43,7 +45,8 @@ multica attachment download <attachment-id> -o <operation-dir>/attachments/<atta
 ### 1. 确定验收项
 
 ```bash
-python3 <skill-dir>/scripts/validate_verify.py items <plan-file> <impl-file> --issue <issue_no>
+python3 <skill-dir>/scripts/validate_verify.py items <plan-file> <impl-file> \
+  --plan-attachment-id <计划附件 ID> --issue <issue_no>
 ```
 
 输出计划中的自动验收项（编号 `V<k>`），以及实现的远端、分支和 Commit。没有自动验收项时，不准备环境，直接到第 4 步。
@@ -78,25 +81,27 @@ fetch 或检出失败、应用启动不了，或者没有任何真实入口可�
 
 验收结束后先停止本次启动的应用和服务。
 
-确定版本号 `<n>`：运行 `multica issue comment list <issue_no> --full --output json`，在返回的全部评论附件中找名为 `verify.v<k>.md` 的附件，`<n>` 取最大的 `<k>` 加 1，没有时为 1。命令失败时停止并报告原始错误。
+发布前运行 `multica issue comment list <issue_no> --full --output json`，读取同名 `impl.md` 的历史附件。只匹配当前 `<实现附件 ID>`，直接使用服务端返回的版本字段生成 `impl.md-v<n>`。没有该附件、缺少版本字段或命令失败时停止发布并报告原始错误。发布带附件的评论后，从本次评论返回结果或按评论 ID 回读的同一条评论中读取 `verify.md` 的服务端版本，生成 `verify.md-v<n>`，不能用历史附件顺序代替。
 
 参考 `references/verify-template.md` 把验收记录写入 `<operation-dir>/verify-body.md`，然后运行：
 
 ```bash
 python3 <skill-dir>/scripts/finish.py <issue_no> \
-  --plan <plan-file> --impl <impl-file> \
-  --version <n> --body <operation-dir>/verify-body.md \
+  --plan plan.md --impl impl.md \
+  --plan-attachment-id <计划附件 ID> \
+  --impl-attachment-id <实现附件 ID> \
+  --body <operation-dir>/verify-body.md \
   [--url <访问地址> [--deploy-checked]] \
   [--worktree <operation-dir>/app] \
   --cleanup <operation-dir>
 ```
 
-脚本校验验收记录，按逐项结果得出结论，生成验收文件和总结评论并发布，把结论写入 `验收结论` 并读回核对；结论为 `不通过` 时再用 `multica issue status <issue_no> in_progress --no-start` 把 Issue 退回 `in_progress` 并读回核对，然后移除 worktree、删除临时文件，最后输出结果 JSON。校验失败时按报错修正 `verify-body.md` 后重新运行，不通过删除验收项或改写结果来绕过校验。
+脚本校验验收记录，实时解析实现附件的产品版本，按逐项结果得出结论，生成验收文件和总结评论并发布。带 `verify.md` 时把 `<结论>|impl.md-v<n>|verify.md-v<n>` 写入 `需求验收结论`，无法生成报告时只写 `<结论>|impl.md-v<n>`，并读回核对；结论为 `不通过` 时再用 `multica issue status <issue_no> in_progress --no-start` 把 Issue 退回 `in_progress` 并读回核对，然后移除 worktree、删除临时文件，最后输出结果 JSON。校验失败时按报错修正 `verify-body.md` 后重新运行，不通过删除验收项或改写结果来绕过校验。
 
-其他两种情况，去掉 `--version`、`--body`、`--url`：
+其他两种情况，去掉 `--body`、`--url`：
 
-- **无法开始验收**：加 `--blocked "<原因和原始错误>"`。脚本发布标题为 `## Issue Verify：未开始验收` 的说明评论，不带附件，`验收结论` 写 `未完成`；
-- **没有自动验收项**：不加其他参数。脚本发布标题为 `## Issue Verify：无自动验收项` 的评论，不带附件，`验收结论` 写 `无自动验收项`。
+- **无法开始验收**：加 `--blocked "<原因和原始错误>"`。脚本发布标题为 `## Issue Verify：未开始验收` 的说明评论，不带附件，`需求验收结论` 写 `未完成|impl.md-v<n>`；
+- **没有自动验收项**：不加其他参数。脚本发布标题为 `## Issue Verify：无自动验收项` 的评论，不带附件，评论结论说明计划没有自动验收项，`需求验收结论` 写 `未完成|impl.md-v<n>`。
 
 ## 结果
 
@@ -111,4 +116,4 @@ python3 <skill-dir>/scripts/finish.py <issue_no> \
 
 - `references/verify-template.md`：验收记录的结构和结果写法；
 - `scripts/validate_verify.py`：列出计划中的自动验收项；
-- `scripts/finish.py`：校验验收记录，生成验收文件和总结评论，发布并同步 `验收结论`。
+- `scripts/finish.py`：校验验收记录，生成验收文件和总结评论，发布并同步 `需求验收结论`。

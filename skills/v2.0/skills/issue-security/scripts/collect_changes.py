@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""收集安全审查变更并保留 Git 状态、重命名和排除理由。"""
+"""只收集当前 Issue 实现提交范围内的安全审查变更。"""
 
 from __future__ import annotations
 
@@ -93,37 +93,30 @@ def parse_name_status_z(output: str, source: str) -> list[dict[str, str]]:
     return rows
 
 
-def collect_changes(repo: Path, base: str | None = None, head: str = "HEAD") -> dict[str, object]:
+def collect_changes(
+    repo: Path,
+    commits: list[str],
+) -> dict[str, object]:
+    if not commits:
+        raise ValueError("安全审查必须提供当前 Issue 的实现 Commit 列表 --commits")
     changes: list[dict[str, str]] = []
-    if base:
+    for commit in commits:
         changes.extend(
             parse_name_status_z(
                 run_git(
                     repo,
-                    "diff",
+                    "diff-tree",
+                    "--root",
+                    "--no-commit-id",
                     "--name-status",
                     "--find-renames",
+                    "-r",
                     "-z",
-                    f"{base}...{head}",
+                    commit,
                 ),
                 "implementation",
             )
         )
-    changes.extend(
-        parse_name_status_z(
-            run_git(repo, "diff", "--name-status", "--find-renames", "-z"),
-            "worktree",
-        )
-    )
-    changes.extend(
-        parse_name_status_z(
-            run_git(repo, "diff", "--cached", "--name-status", "--find-renames", "-z"),
-            "staged",
-        )
-    )
-    for path in run_git(repo, "ls-files", "--others", "--exclude-standard", "-z").split("\0"):
-        if path:
-            changes.append({"source": "untracked", "status": "untracked", "path": path})
 
     unique: dict[tuple[str, str, str], dict[str, str]] = {}
     for row in changes:
@@ -137,8 +130,7 @@ def collect_changes(repo: Path, base: str | None = None, head: str = "HEAD") -> 
         item["reason"] = reason
         (included if allowed else excluded).append(item)
     return {
-        "base": base,
-        "head": head,
+        "commits": commits,
         "changes": sorted(unique.values(), key=lambda item: (item["path"], item["source"])),
         "included": included,
         "excluded": excluded,
@@ -148,10 +140,13 @@ def collect_changes(repo: Path, base: str | None = None, head: str = "HEAD") -> 
 def main() -> int:
     parser = argparse.ArgumentParser(description="收集安全审查变更")
     parser.add_argument("repo", type=Path)
-    parser.add_argument("--base")
-    parser.add_argument("--head", default="HEAD")
+    parser.add_argument("--commits", nargs="+", required=True, help="当前 Issue 的实现 Commit 列表")
     args = parser.parse_args()
-    print(json.dumps(collect_changes(args.repo, args.base, args.head), ensure_ascii=False, indent=2))
+    print(json.dumps(
+        collect_changes(args.repo, commits=args.commits),
+        ensure_ascii=False,
+        indent=2,
+    ))
     return 0
 
 

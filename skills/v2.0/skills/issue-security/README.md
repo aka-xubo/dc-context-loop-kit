@@ -1,11 +1,14 @@
 # Issue Security
 
-`issue-security` 对一个 Issue 的实现 Commit 做安全专项审查。它按精确 diff 和威胁模型检查适用的攻击类别，把结果分为已确认、待验证和已驳回，并发布版本化报告。
+`issue-security` 按产品版本字段读取 `issue-tdd` 生成的最新同名 `impl.md`，从中取得分支和头 Commit，计算当前 Issue 的实现 Commit 范围并执行安全专项审查。审查只覆盖这些 Commit 的 patch。
 
 ## 产出
 
-- `security.v<n>.md`：人类可读的安全报告；
-- Issue 总结评论。
+- `security.md`：安全报告；
+- Issue 总结评论；
+- `安全审查结论`扩展属性，正常审查值为 `<通过|不通过|未完成>|impl.md-v<n>|security.md-v<n>`，无法开始审查时为 `未完成|impl.md-v<n>`。
+
+默认门禁是 `HIGH`。已确认的 `HIGH` 或 `CRITICAL` 发现为 `不通过`，范围或关键检查未完成为 `未完成`，其余完整审查为 `通过`。
 
 ## 本地验证
 

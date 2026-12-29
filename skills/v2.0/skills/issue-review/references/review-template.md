@@ -1,6 +1,6 @@
 # 审查记录参考
 
-审查记录文件 `review-body.md` 由 Agent 编写，交给 `scripts/finish.py`。脚本在它前面加上标题和头部字段，按 P0、P1 发现得出结论，生成审查文件 `review.v<n>.md` 并作为评论附件上传。审查记录示例见 `scripts/testdata/review-body.md`，生成的审查文件见 `scripts/testdata/review.v1.md`。
+审查记录文件 `review-body.md` 由 Agent 编写，交给 `scripts/finish.py`。脚本在它前面加上标题和头部字段，按 P0、P1 发现得出结论，生成审查文件 `review.md` 并作为评论附件上传，同时把代码审查结论绑定到实现附件版本和审查报告版本。审查记录示例见 `scripts/testdata/review-body.md`，生成的审查文件见 `scripts/testdata/review.md`。
 
 ## 审查记录
 

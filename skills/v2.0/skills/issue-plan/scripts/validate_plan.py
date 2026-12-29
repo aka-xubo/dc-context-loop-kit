@@ -2,7 +2,7 @@
 """校验 Issue Plan 计划文件并生成总结评论。
 
 用法：
-  python3 validate_plan.py <plan.v<n>.md> --issue <issue_no> \
+  python3 validate_plan.py <plan.md> --issue <issue_no> \
     --clarity <1-3> --clarity-basis "<理由>" \
     --complexity <1-3> --complexity-basis "<理由>" \
     --verifiability <1-3> --verifiability-basis "<理由>" \
@@ -50,7 +50,7 @@ VERIFY_RE = re.compile(r"^验证：(?P<text>.+)（类型：(?P<type>[^）]+)）$
 PENDING_RE = re.compile(r"^(?P<question>.+)（影响：(?P<labels>[^；]+)；阻塞：(?P<blocking>[^）]+)）$")
 LABEL_RE = re.compile(r"^- (?P<label>[^：]+)：(?P<rest>.*)$")
 CHILD_RE = re.compile(r"^  - (?P<text>.+)$")
-PLAN_NAME_RE = re.compile(r"^plan\.v(?P<version>[1-9]\d*)\.md$")
+PLAN_NAME_RE = re.compile(r"^plan\.md$")
 
 
 @dataclass
@@ -237,12 +237,10 @@ def table_cell(text: str) -> str:
     return text.replace("|", "\\|").replace("\n", " ")
 
 
-def check_version(plan_path: Path, errors: List[str]) -> int:
+def check_name(plan_path: Path, errors: List[str]) -> None:
     match = PLAN_NAME_RE.match(plan_path.name)
     if not match:
-        errors.append(f"计划文件名必须为 plan.v<n>.md，n 从 1 开始：{plan_path.name}")
-        return 0
-    return int(match.group("version"))
+        errors.append(f"计划文件名必须为 plan.md：{plan_path.name}")
 
 
 def render_summary(plan: Plan, scores: Dict[str, Dict[str, object]], plan_name: str) -> str:
@@ -317,12 +315,11 @@ def report_errors(errors: List[str]) -> int:
     return 1
 
 
-def write_result(args: argparse.Namespace, plan: Plan, scores: Dict[str, Dict[str, object]], version: int) -> int:
+def write_result(args: argparse.Namespace, plan: Plan, scores: Dict[str, Dict[str, object]]) -> int:
     plan_name = args.plan.name
     args.summary_out.write_text(render_summary(plan, scores, plan_name), encoding="utf-8")
     result = {
         "issue": args.issue,
-        "version": version,
         "clarity": scores["clarity"],
         "complexity": scores["complexity"],
         "verifiability": scores["verifiability"],
@@ -366,10 +363,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         args.verifiability,
         args.verifiability_basis,
     )
-    version = check_version(args.plan, errors)
+    check_name(args.plan, errors)
     if errors:
         return report_errors(errors)
-    return write_result(args, plan, scores, version)
+    return write_result(args, plan, scores)
 
 
 if __name__ == "__main__":

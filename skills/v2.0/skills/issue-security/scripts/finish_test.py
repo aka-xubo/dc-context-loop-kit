@@ -42,19 +42,39 @@ BODY = """### 审查范围
 ### 正式发现
 - 无
 
-### 待验证风险
+### 待确认项
 - 无
 
 ### 已驳回候选
 - 无
 
 ### 结论和限制
-- 结论：未发现达到阈值的安全漏洞
-- 说明：当前范围内未发现达到阈值的安全漏洞
+- 门禁级别：HIGH
+- 结论：通过
+- 说明：当前范围内没有达到 HIGH 门禁级别的已确认发现
 """
 
 FAKE_MULTICA = r"""#!/bin/sh
 printf '%s\n' "$@" > "$FAKE_MULTICA_LOG"
+if [ "$1" = "issue" ] && [ "$2" = "property" ] && [ "$3" = "set" ]; then
+  prev=""
+  for arg in "$@"; do
+    if [ "$prev" = "--value" ]; then printf '%s' "$arg" > "$FAKE_MULTICA_LOG.property"; fi
+    prev="$arg"
+  done
+  echo '{}'
+  exit 0
+fi
+if [ "$1" = "issue" ] && [ "$2" = "property" ] && [ "$3" = "list" ]; then
+  value=""
+  [ -f "$FAKE_MULTICA_LOG.property" ] && value=$(cat "$FAKE_MULTICA_LOG.property")
+  printf '[{"name":"安全审查结论","display":"%s"}]\n' "$value"
+  exit 0
+fi
+if [ "$1" = "issue" ] && [ "$2" = "comment" ] && [ "$3" = "list" ]; then
+  echo '{"comments":[{"id":"c-old","attachments":[{"id":"a-impl-1","name":"impl.md","version":3}]}]}'
+  exit 0
+fi
 prev=""
 attachment_index=0
 for arg in "$@"; do
@@ -66,7 +86,7 @@ for arg in "$@"; do
   prev="$arg"
 done
 if [ -n "$FAKE_MULTICA_FAIL" ]; then echo "server error" >&2; exit 1; fi
-echo '{"id":"c-1","attachments":[{"id":"a-1"}]}'
+echo '{"id":"c-1","attachments":[{"id":"a-1","name":"security.md","version":1}]}'
 """
 
 
@@ -88,18 +108,20 @@ class FinishTest(unittest.TestCase):
             env["FAKE_MULTICA_FAIL"] = "1"
         args = [
             sys.executable, str(SCRIPT), "HTW-2152",
-            "--impl", "impl.v1.md", "--plan", "plan.v2.md",
+            "--impl", "impl.md", "--impl-attachment-id", "a-impl-1",
+            "--plan", "plan.md", "--plan-attachment-id", "a-plan-1",
             "--branch", "issue/HTW-2152", "--commit", "3f9c2ab",
-            "--commits", "3f9c2ab", "--version", "1",
+            "--commits", "3f9c2ab",
             "--body", str(self.body), "--cleanup", str(self.ops), *extra,
         ]
         return subprocess.run(args, cwd=self.tmp, env=env, capture_output=True, text=True, encoding="utf-8")
 
-    def test_publishes_one_versioned_markdown_report(self):
+    def test_publishes_fixed_markdown_report(self):
         proc = self.run_finish()
         self.assertEqual(proc.returncode, 0, proc.stderr)
         result = json.loads(proc.stdout)
-        self.assertEqual(result["report"], "security.v1.md")
+        self.assertEqual(result["report"], "security.md")
+        self.assertEqual(result["property"], "通过|impl.md-v3|security.md-v1")
         attachment = Path(f"{self.log}.attachment1").read_text(encoding="utf-8")
         self.assertIn("# Issue Security", attachment)
         self.assertFalse(Path(f"{self.log}.attachment2").exists())
@@ -108,6 +130,8 @@ class FinishTest(unittest.TestCase):
     def test_blocked_publishes_without_attachments(self):
         proc = self.run_finish("--blocked", "找不到本 Issue 的 commit")
         self.assertEqual(proc.returncode, 0, proc.stderr)
+        result = json.loads(proc.stdout)
+        self.assertEqual(result["property"], "未完成|impl.md-v3")
         self.assertIn("未开始安全审查", Path(f"{self.log}.summary").read_text(encoding="utf-8"))
         self.assertFalse(Path(f"{self.log}.attachment1").exists())
 

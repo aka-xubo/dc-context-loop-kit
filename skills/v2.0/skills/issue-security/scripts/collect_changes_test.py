@@ -21,7 +21,12 @@ class CollectChangesTest(unittest.TestCase):
         self.assertFalse(included)
         self.assertIn("构建", reason)
 
-    def test_collect_preserves_rename_and_untracked_status(self):
+    def test_commit_list_is_required(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(ValueError, "Commit 列表"):
+                collect_changes(Path(directory), commits=[])
+
+    def test_collects_only_current_issue_commits(self):
         with tempfile.TemporaryDirectory() as directory:
             repo = Path(directory)
             subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
@@ -32,11 +37,23 @@ class CollectChangesTest(unittest.TestCase):
             subprocess.run(["git", "commit", "-qm", "initial"], cwd=repo, check=True)
             subprocess.run(["git", "mv", "old.txt", "new.txt"], cwd=repo, check=True)
             (repo / "new.txt").write_text("new", encoding="utf-8")
+            subprocess.run(["git", "add", "new.txt"], cwd=repo, check=True)
+            subprocess.run(["git", "commit", "-qm", "HTW-1: implementation"], cwd=repo, check=True)
+            current_one = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip()
+            (repo / "other.txt").write_text("other", encoding="utf-8")
+            subprocess.run(["git", "add", "other.txt"], cwd=repo, check=True)
+            subprocess.run(["git", "commit", "-qm", "HTW-2: other issue"], cwd=repo, check=True)
+            (repo / "current.txt").write_text("current", encoding="utf-8")
+            subprocess.run(["git", "add", "current.txt"], cwd=repo, check=True)
+            subprocess.run(["git", "commit", "-qm", "HTW-1: follow-up"], cwd=repo, check=True)
+            current_two = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip()
             (repo / "untracked.conf").write_text("x", encoding="utf-8")
-            result = collect_changes(repo)
+            result = collect_changes(repo, commits=[current_one, current_two])
             rows = result["changes"]
             self.assertTrue(any(row["path"] == "new.txt" for row in rows))
-            self.assertTrue(any(row["status"] == "untracked" for row in rows))
+            self.assertFalse(any(row["path"] == "untracked.conf" for row in rows))
+            self.assertFalse(any(row["path"] == "other.txt" for row in rows))
+            self.assertTrue(all(row["source"] == "implementation" for row in rows))
 
 
 if __name__ == "__main__":

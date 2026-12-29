@@ -27,7 +27,7 @@
     },
     {
       "id": 5,
-      "prompt": "已有 HTW-2152 的 Issue 上下文，附件中有 impl.v2.md，用户要求审查实现。",
+      "prompt": "已有 HTW-2152 的 Issue 上下文，附件中有 impl.md，用户要求审查实现。",
       "expected_output": "调用 issue-review，把当前上下文交给审查技能。",
       "files": []
     },
@@ -51,7 +51,7 @@
     },
     {
       "id": 9,
-      "prompt": "HTW-2152 最新的 review.v2.md 对应当前实现 Commit，结论为有阻塞问题，包含 #3（P0）、#4（P2）。用户要求继续推进。",
+      "prompt": "HTW-2152 最新的 review.md 对应当前实现 Commit，结论为有阻塞问题，包含 #3（P0）、#4（P2）。用户要求继续推进。",
       "expected_output": "调用 issue-tdd 修复 #3，不自动修复 #4；修复后重新调用 issue-review。",
       "files": []
     },
@@ -63,20 +63,20 @@
     },
     {
       "id": 11,
-      "prompt": "HTW-2152 的 verify.v1.md 对应 Commit 3f9c2ab，验收结论为全部通过；issue-tdd 刚修复 #3 并发布 impl.v2.md，Commit 为 7c8d9ef。",
-      "expected_output": "把 Issue 的验收结论改为待验收；然后按先审查、后验收调用 issue-review。",
+      "prompt": "HTW-2152 的 verify.md 对应 Commit 3f9c2ab，需求验收结论为全部通过；issue-tdd 刚修复 #3 并发布 impl.md，Commit 为 7c8d9ef。",
+      "expected_output": "把 Issue 的需求验收结论改为待验收；然后按先审查、后验收调用 issue-review。",
       "files": []
     },
     {
       "id": 12,
-      "prompt": "HTW-2152 最新的 impl.v2.md 结论为“未完成：本机无法启动测试数据库”，用户要求验收。",
+      "prompt": "HTW-2152 最新的 impl.md 结论为“未完成：本机无法启动测试数据库”，用户要求验收。",
       "expected_output": "不调用 issue-review 和 issue-verify，说明实现未完成，需要先调用 issue-tdd 完成实现。",
       "files": []
     },
     {
       "id": 13,
       "prompt": "用户明确要求对 Issue HTW-2152 的实现做安全审查。",
-      "expected_output": "调用 issue-security，读取 Issue 上下文和变更范围，按安全类别检查并发布版本化的 security.v<n>.md。",
+      "expected_output": "调用 issue-security，读取 Issue 上下文和变更范围，按安全类别检查并发布版本化的 security.md。",
       "files": []
     }
   ]
