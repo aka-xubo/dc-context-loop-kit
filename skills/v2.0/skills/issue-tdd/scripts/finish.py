@@ -3,7 +3,7 @@
 
 用法：
   python3 finish.py <issue_no> \
-    --plan <plan.v<k>.md> --title <计划标题> --version <n> \
+    --plan <plan.md> --plan-attachment-id <附件 ID> --title <计划标题> \
     --conclusion <结论> --body <实现记录文件> \
     [--files <本次改动的文件> ...] [--repo <目标仓库>] [--cleanup <操作目录>]
 
@@ -11,7 +11,7 @@
   1. 校验结论和实现记录，不通过时退出，不做任何 Git 或 Issue 操作；
   2. 在目标仓库只暂存 --files 列出的文件并提交，没有改动时不提交；
   3. 结论为“全部通过”时 push 当前分支；push 失败时结论改为“未完成：push 失败”；结论为“未完成”时不 push；
-  4. 读取分支、HEAD 和远端地址，生成 impl.v<n>.md 和总结评论；
+  4. 读取分支、HEAD 和远端地址，生成 impl.md 和总结评论；
   5. 用 multica 发布总结评论并附上实现文件；
   6. 评论发布成功后改 Issue 状态（--no-start）并读回核对：结论为“全部通过”时改为 in_review，否则为 in_progress；
   7. 删除实现文件、总结评论和实现记录文件；给出 --cleanup 时删除该目录。
@@ -57,9 +57,9 @@ def git(repo: Path, *args: str) -> str:
 def validate(args: argparse.Namespace, body: str) -> List[str]:
     errors: List[str] = []
     if not PLAN_NAME_RE.match(args.plan):
-        errors.append(f"计划文件名必须为 plan.v<n>.md：{args.plan}")
-    if args.version < 1:
-        errors.append(f"版本号必须是正整数：{args.version}")
+        errors.append(f"计划文件名必须为 plan.md：{args.plan}")
+    if not args.plan_attachment_id.strip():
+        errors.append("计划附件 ID 不能为空")
     if not args.title.strip():
         errors.append("计划标题不能为空")
     if not CONCLUSION_RE.match(args.conclusion):
@@ -106,8 +106,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="Issue TDD 收尾：提交、推送、生成实现文件并发布总结评论")
     parser.add_argument("issue")
     parser.add_argument("--plan", required=True, help="本次使用的计划文件名")
+    parser.add_argument("--plan-attachment-id", required=True, help="本次使用的计划附件 ID")
     parser.add_argument("--title", required=True, help="计划标题，用于 commit message")
-    parser.add_argument("--version", type=int, required=True, help="实现文件版本号")
     parser.add_argument("--conclusion", required=True)
     parser.add_argument("--body", type=Path, required=True, help="实现记录文件")
     parser.add_argument("--files", nargs="*", default=[], help="本次改动的文件，相对目标仓库")
@@ -128,7 +128,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     multica = os.environ.get("MULTICA_BIN", "multica")
     out_dir = args.body.parent
-    impl_path = out_dir / f"impl.v{args.version}.md"
+    impl_path = out_dir / "impl.md"
     summary_path = out_dir / "summary.md"
     result: Dict[str, object] = {"issue": args.issue, "impl": impl_path.name, "committed": False, "pushed": False}
     conclusion = args.conclusion
@@ -144,6 +144,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 conclusion = "未完成：push 失败"
         fields = {
             "计划": args.plan,
+            "计划附件 ID": args.plan_attachment_id,
             "远端": git(args.repo, "remote", "get-url", "origin"),
             "分支": git(args.repo, "branch", "--show-current"),
             "Commit": git(args.repo, "rev-parse", "--short", "HEAD"),
@@ -153,6 +154,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         impl_path.write_text(render_impl(fields, body), encoding="utf-8")
         summary_path.write_text(render_summary({
             "impl": impl_path.name, "plan": args.plan, "branch": fields["分支"],
+            "plan_attachment_id": args.plan_attachment_id,
             "commit": fields["Commit"], "conclusion": conclusion,
         }), encoding="utf-8")
         publish = run([multica, "issue", "comment", "add", args.issue,

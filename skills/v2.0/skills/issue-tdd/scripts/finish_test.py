@@ -85,8 +85,7 @@ class FinishTest(unittest.TestCase):
         if readback:
             env["FAKE_STATUS_READBACK"] = readback
         args = [sys.executable, str(SCRIPT), ISSUE,
-                "--plan", extra.get("plan", "plan.v2.md"), "--title", "新增 订单导出 Excel 格式",
-                "--version", "3",
+                "--plan", extra.get("plan", "plan.md"), "--plan-attachment-id", "a-plan-1", "--title", "新增 订单导出 Excel 格式",
                 "--conclusion", conclusion, "--body", str(self.body), "--cleanup", str(self.ops)]
         if files:
             args += ["--files", *files]
@@ -197,7 +196,7 @@ class FinishTest(unittest.TestCase):
         self.assertIn(f"- 远端：{self.remote}", impl)
         self.assertIn("### Agent-run checks", impl)
         summary = Path(str(self.log) + ".summary").read_text(encoding="utf-8")
-        self.assertTrue(summary.startswith("## Issue TDD：impl.v3.md"))
+        self.assertTrue(summary.startswith("## Issue TDD：impl.md"))
         self.assertFalse(self.ops.exists())
 
     def test_incomplete_commits_but_does_not_push(self):
@@ -259,7 +258,7 @@ class FinishTest(unittest.TestCase):
         self.assertIn("Agent-run checks", stderr)
 
     def test_bad_arguments_are_rejected(self):
-        for kwargs, message in (({"plan": "plan.md"}, "计划文件名"),):
+        for kwargs, message in (({"plan": "other.md"}, "计划文件名"),):
             with self.subTest(kwargs=kwargs):
                 code, _, stderr = self.run_finish(**kwargs)
                 self.assertEqual(code, 1)

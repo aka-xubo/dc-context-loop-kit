@@ -1,0 +1,4 @@
+interface:
+  display_name: "Security Review"
+  short_description: "审查 Issue 变更中的高影响安全风险"
+  default_prompt: "使用 $security 读取 Issue 上下文和仓库变更，建立可复核的审查范围，检查认证授权、注入、SSRF、文件与代码执行、敏感数据、加密配置、外部集成和 AI 工具调用等风险。只报告有具体利用路径且影响为 HIGH 或 MEDIUM、证据充分的正式发现，把不确定风险放入 needs_review，生成并发布 security.md。"

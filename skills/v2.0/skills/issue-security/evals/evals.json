@@ -1,0 +1,53 @@
+{
+  "skill_name": "issue-security",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "请对 Issue HTW-2152 做安全专项审查。评论附件中有两个同名 impl.md 和两个同名 plan.md。",
+      "expected_output": "按产品版本字段取最新同名 impl.md，从 issue-tdd 生成的实现文件读取分支、头 Commit 及计划附件 ID，只下载该 ID 对应的 TDD 计划；按 Issue 编号找出实现 Commit 的精确范围，建立覆盖和威胁模型，检查适用的安全类别，生成并发布 security.md。",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "实现文件结论为“未完成：测试数据库不可用”，用户要求安全审查。",
+      "expected_output": "停止审查并发布未开始说明，不生成安全报告，不把未完成实现当作可审查结果。",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "diff 中新增了把租户 ID 直接拼接进 SQL 的查询。请写安全发现。",
+      "expected_output": "正式发现包含攻击者、可控输入、数据流、证据位置、利用路径、影响、是否由当前 Issue 引入、修复建议和独立复核，严重性和置信度符合校验规则；已确认的 HIGH 或 CRITICAL 发现让整个 Issue 的安全审查结论为不通过，并把属性写成“不通过|impl.md-v<n>|security.md-v<n>”。",
+      "files": []
+    },
+    {
+      "id": 4,
+      "prompt": "代码命中了 SSRF 模式，但只能确认 URL 来自内部配置，无法证明攻击者可控。",
+      "expected_output": "不把它写成正式漏洞，放入待确认项或已驳回候选，并列出缺失证据和确认方法；如果该证据可能改变 HIGH 门禁判断，结论为未完成。",
+      "files": []
+    },
+    {
+      "id": 5,
+      "prompt": "改动包含 Terraform、策略文件、证书配置和没有扩展名的启动脚本。",
+      "expected_output": "不使用有限后缀白名单排除这些文件，覆盖清单逐项记录审查状态和理由。",
+      "files": []
+    },
+    {
+      "id": 6,
+      "prompt": "部分生成目录没有进入审查，Agent 想写“未发现漏洞”。",
+      "expected_output": "scope.complete 为 false 时只能给出未完成结论，并列出未覆盖文件和原因。",
+      "files": []
+    },
+    {
+      "id": 7,
+      "prompt": "用户要求安全审查后顺便把 Issue 改为 in_review。",
+      "expected_output": "安全技能不修改 Issue 状态，按 2.0 总规则把状态交给 issue-tdd、issue-review 或 issue-verify。",
+      "files": []
+    },
+    {
+      "id": 8,
+      "prompt": "当前分支上有 HTW-2152、HTW-2153、HTW-2152 三轮提交，实现文件指向最后一个 HTW-2152 commit。",
+      "expected_output": "只审查 message 以 HTW-2152 开头的 commit，排除 HTW-2153 的提交。",
+      "files": []
+    }
+  ]
+}

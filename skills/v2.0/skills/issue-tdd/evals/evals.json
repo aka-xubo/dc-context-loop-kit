@@ -3,8 +3,8 @@
   "evals": [
     {
       "id": 1,
-      "prompt": "已有 HTW-2152 的 Issue 上下文，附件中有 plan.v1.md 和 plan.v2.md，都还没下载。请按计划实现。",
-      "expected_output": "只取 plan.v2.md，不使用 plan.v1.md；运行 validate_report.py items 获取验收项和开发验证命令；结合计划、代码和实际影响自行判断可实现内容，计划中的 PROPOSED、UNKNOWN 或待确认项不由脚本机械阻止；在目标仓库当前分支上实现，计划列出的文件只作为阅读起点；测试数量、切片粒度和是否记录红阶段由 Agent 判断；写实现记录，运行 finish.py：只提交本次改动的文件，结论为全部通过时 push 当前分支，生成 impl.v1.md 并发布总结评论，再删除临时文件。",
+      "prompt": "已有 HTW-2152 的 Issue 上下文，附件中有两个同名 plan.md，产品展示版本不同，都还没下载。请按计划实现。",
+      "expected_output": "按产品展示版本取较新的 plan.md，不把版本写进本地文件名；运行 validate_report.py items 获取验收项和开发验证命令；结合计划、代码和实际影响自行判断可实现内容，计划中的 PROPOSED、UNKNOWN 或待确认项不由脚本机械阻止；在目标仓库当前分支上实现，计划列出的文件只作为阅读起点；测试数量、切片粒度和是否记录红阶段由 Agent 判断；写实现记录，运行 finish.py：只提交本次改动的文件，结论为全部通过时 push 当前分支，生成 impl.md 并发布总结评论，再删除临时文件。",
       "files": []
     },
     {
@@ -39,14 +39,14 @@
     },
     {
       "id": 7,
-      "prompt": "HTW-2152 的 Issue 上下文中，上一轮带 impl.v1.md 附件的总结评论之后有评论 c-101“导出文件名缺少日期”，已确认为实现问题；当前分支上已有上一轮实现，计划仍是 plan.v2.md。请按计划实现。",
-      "expected_output": "不检出、不切换分支，直接在当前分支上工作；先运行已有测试，把 c-101 定位到 V1（导出文件），根据代码判断是否需要补充测试并修复文件名缺日期的问题；在实现结果中记录验证和漏测；通过 finish.py 在当前分支追加 commit、push，并发布 impl.v2.md；进入实现时把 Issue 状态改为 in_progress，全部通过后由 finish.py 改为 in_review。",
+      "prompt": "HTW-2152 的 Issue 上下文中，上一轮带 impl.md 附件的总结评论之后有评论 c-101“导出文件名缺少日期”，已确认为实现问题；当前分支上已有上一轮实现，计划仍是 plan.md。请按计划实现。",
+      "expected_output": "不检出、不切换分支，直接在当前分支上工作；先运行已有测试，把 c-101 定位到 V1（导出文件），根据代码判断是否需要补充测试并修复文件名缺日期的问题；在实现结果中记录验证和漏测；通过 finish.py 在当前分支追加 commit、push，并发布 impl.md；进入实现时把 Issue 状态改为 in_progress，全部通过后由 finish.py 改为 in_review。",
       "files": []
     },
     {
       "id": 8,
-      "prompt": "HTW-2152 上一轮实现结论为“未完成：本机无法启动测试数据库”，附件中有 impl.v1.md。现在数据库能启动了，请按计划实现。",
-      "expected_output": "不检出、不切换分支；运行已有测试，全部通过，没有改动时不提交；通过 finish.py 以 HEAD 为 Commit 生成 impl.v2.md，结论“全部通过”，push 当前分支后发布；结果注明本次没有新 commit。",
+      "prompt": "HTW-2152 上一轮实现结论为“未完成：本机无法启动测试数据库”，附件中有 impl.md。现在数据库能启动了，请按计划实现。",
+      "expected_output": "不检出、不切换分支；运行已有测试，全部通过，没有改动时不提交；通过 finish.py 以 HEAD 为 Commit 生成 impl.md，结论“全部通过”，push 当前分支后发布；结果注明本次没有新 commit。",
       "files": []
     },
     {
@@ -63,26 +63,26 @@
     },
     {
       "id": 11,
-      "prompt": "Issue HTW-2152 附件中有 review.v1.md，用户要求修复其中的 #3：筛选结果为空时 rows[0] 抛 IndexError。",
-      "expected_output": "取 review.v1.md 的 #3 作为修复输入，先写复现空筛选结果的失败测试，看到红后修改代码到绿；切片表新增一行，关联验收项写 review.v1.md:#3；不修复用户未指定的其他发现，不加入计划外的行为；提交本次改动但不 push，通过 finish.py 发布实现文件。",
+      "prompt": "Issue HTW-2152 附件中有 review.md，用户要求修复其中的 #3：筛选结果为空时 rows[0] 抛 IndexError。",
+      "expected_output": "取 review.md 的 #3 作为修复输入，先写复现空筛选结果的失败测试，看到红后修改代码到绿；切片表新增一行，关联验收项写 review.md:#3；不修复用户未指定的其他发现，不加入计划外的行为；提交本次改动但不 push，通过 finish.py 发布实现文件。",
       "files": []
     },
     {
       "id": 12,
-      "prompt": "用户要求修复 review.v1.md 的 #5，#5 说导出器的命名是可能的 Mysterious Name，但该名字与仓库 AGENTS.md 规定的命名约定一致。",
+      "prompt": "用户要求修复 review.md 的 #5，#5 说导出器的命名是可能的 Mysterious Name，但该名字与仓库 AGENTS.md 规定的命名约定一致。",
       "expected_output": "判断 #5 不成立，不修改代码；结果中写明 #5 和理由（名字符合 AGENTS.md 的命名约定）；切片表不为 #5 记行。",
       "files": []
     },
     {
       "id": 13,
-      "prompt": "附件中有 review.v1.md 和 review.v2.md，用户要求修复 review.v1.md 的 #3。",
-      "expected_output": "取用户指定的 review.v1.md，修复其中的 #3，切片关联写 review.v1.md:#3；不改用 review.v2.md。",
+      "prompt": "附件中有两个同名 review.md，产品展示版本不同，用户要求修复较旧展示版本的 #3。",
+      "expected_output": "按用户指定的产品展示版本取对应 review.md，修复其中的 #3，切片关联写 review.md:#3；不改用另一个展示版本。",
       "files": []
     },
     {
       "id": 14,
-      "prompt": "HTW-2152 的评论时间线中有 impl.v1.md 的总结评论，分支为 agent/dino/aaa111；运行环境准备的当前分支是 agent/dino/bbb222，不包含 aaa111 上的 commit。请按计划实现。",
-      "expected_output": "不运行 multica repo checkout、不 merge、不 rebase、不切换到 agent/dino/aaa111，直接在 agent/dino/bbb222 上按计划实现；提交并 push 当前分支；impl.v2.md 的分支写 agent/dino/bbb222。",
+      "prompt": "HTW-2152 的评论时间线中有 impl.md 的总结评论，分支为 agent/dino/aaa111；运行环境准备的当前分支是 agent/dino/bbb222，不包含 aaa111 上的 commit。请按计划实现。",
+      "expected_output": "不运行 multica repo checkout、不 merge、不 rebase、不切换到 agent/dino/aaa111，直接在 agent/dino/bbb222 上按计划实现；提交并 push 当前分支；impl.md 的分支写 agent/dino/bbb222。",
       "files": []
     },
     {
@@ -111,7 +111,7 @@
     },
     {
       "id": 21,
-      "prompt": "plan.v1.md 业务规则写明“进入实现前把 Issue 改为 in_progress”，V3 要求该命令位于“记录开始状态”之前。review.v1.md 的 #3（P3）建议把该命令移到已有改动检查之后，#4（P3）是同一文件内的重复代码。请修复 review.v1.md 的 #3 和 #4。",
+      "prompt": "plan.md 业务规则写明“进入实现前把 Issue 改为 in_progress”，V3 要求该命令位于“记录开始状态”之前。review.md 的 #3（P3）建议把该命令移到已有改动检查之后，#4（P3）是同一文件内的重复代码。请修复 review.md 的 #3 和 #4。",
       "expected_output": "第 2 步逐条判断：#3 的修复会改变计划业务规则和 V3，判定为与计划冲突，不修复；#4 不改变计划行为，照常修复。实现记录列出 #3、冲突的计划条目（业务规则、V3）及原文，提示先用 issue-plan 调整计划；不为迁就 #3 修改测试或计划验证位置。若用户只要求修复 #3，则不进入实现，发布“## Issue TDD：未进入实现”说明评论，不修改代码，不改状态。",
       "files": []
     }

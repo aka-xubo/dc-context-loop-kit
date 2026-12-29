@@ -2,7 +2,7 @@
 """Issue TDD 的计划解析，以及 finish.py 使用的实现记录校验和总结评论生成。
 
 用法：
-  python3 validate_report.py items <plan.v<k>.md> --issue <issue_no>
+  python3 validate_report.py items <plan.md> --issue <issue_no>
 
 items：解析计划并在标准输出打印计划标题、验收项编号和开发验证的 JSON。
 
@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-PLAN_NAME_RE = re.compile(r"^plan\.v[1-9]\d*\.md$")
+PLAN_NAME_RE = re.compile(r"^plan\.md$")
 MARKER_RE = re.compile(r"（状态：(?P<status>[A-Za-z]+)）$")
 LABEL_RE = re.compile(r"^- (?P<label>[^：]+)：(?P<rest>.*)$")
 CHILD_RE = re.compile(r"^  - (?P<text>.+)$")
@@ -109,7 +109,7 @@ def load_plan(path: Path, issue: str, errors: List[str]) -> Plan:
     if not path.is_file():
         raise UsageError(f"找不到计划文件：{path}")
     if not PLAN_NAME_RE.match(path.name):
-        errors.append(f"计划文件名必须为 plan.v<n>.md：{path.name}")
+        errors.append(f"计划文件名必须为 plan.md：{path.name}")
     plan = Plan(name=path.name)
     lines = path.read_text(encoding="utf-8").splitlines()
     if lines and lines[0].startswith("# ") and lines[0][2:].strip():
@@ -182,6 +182,7 @@ def render_summary(result: Dict[str, object]) -> str:
         "",
         f"- 实现：{result['impl']}",
         f"- 计划：{result['plan']}",
+        *( [f"- 计划附件 ID：{result['plan_attachment_id']}"] if result.get("plan_attachment_id") else [] ),
         f"- 分支：{result['branch']}",
         f"- Commit：{result['commit']}",
         f"- 结论：{result['conclusion']}",
