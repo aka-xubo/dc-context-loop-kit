@@ -21,7 +21,15 @@ ISSUE = "HTW-2152"
 FAKE_MULTICA = """#!/bin/sh
 case "$1 $2 $3" in
   "issue comment list")
-    printf '[{"id":"c-old","attachments":[{"id":"impl-1","name":"impl.md","version":"3"}]}]\\n'
+    printf '{"comments":[
+      {"id":"c-impl-2","type":"comment","created_at":"2026-12-01T00:00:00Z","attachments":[{"id":"impl-2","name":"impl.md","content_type":"text/markdown; charset=utf-8"}]},
+      {"id":"c-impl-3","type":"comment","created_at":"2026-12-02T00:00:00Z","attachments":[{"id":"impl-3","name":"impl.md","content_type":"text/markdown"}]},
+      {"id":"c-old","type":"comment","created_at":"2026-12-03T00:00:00Z","attachments":[{"id":"impl-1","name":"impl.md","content_type":"TEXT/MARKDOWN"}]},
+      {"id":"c-review-1","type":"comment","created_at":"2026-12-04T00:00:00Z","attachments":[{"id":"review-0","name":"review.md","content_type":"text/markdown"}]},
+      {"id":"c-review-2","type":"comment","created_at":"2026-12-05T00:00:00Z","attachments":[{"id":"review-2","name":"review.md","content_type":"text/markdown"}]},
+      {"id":"c-review-3","type":"comment","created_at":"2026-12-06T00:00:00Z","attachments":[{"id":"review-3","name":"review.md","content_type":"text/markdown"}]},
+      {"id":"c-review-4","type":"comment","created_at":"2026-12-07T00:00:00Z","attachments":[{"id":"review-1","name":"review.md","content_type":"text/markdown"}]}
+    ]}\\n'
     exit 0 ;;
   "issue property set")
     for arg in "$@"; do
@@ -56,7 +64,7 @@ for arg in "$@"; do
   prev="$arg"
 done
 if [ -n "$FAKE_MULTICA_FAIL" ]; then echo "server error" >&2; exit 1; fi
-echo '{"id":"c-1","attachments":[{"id":"review-1","name":"review.md","version":"4"}]}'
+echo '{"id":"c-1","attachments":[{"id":"review-1","name":"review.md","version":"99"}]}'
 """
 
 

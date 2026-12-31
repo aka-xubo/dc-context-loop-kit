@@ -45,9 +45,6 @@ BODY = """### 审查范围
 ### 待确认项
 - 无
 
-### 已驳回候选
-- 无
-
 ### 结论和限制
 - 门禁级别：HIGH
 - 结论：通过
@@ -72,7 +69,12 @@ if [ "$1" = "issue" ] && [ "$2" = "property" ] && [ "$3" = "list" ]; then
   exit 0
 fi
 if [ "$1" = "issue" ] && [ "$2" = "comment" ] && [ "$3" = "list" ]; then
-  echo '{"comments":[{"id":"c-old","attachments":[{"id":"a-impl-1","name":"impl.md","version":3}]}]}'
+  echo '{"comments":[
+    {"id":"c-impl-1","type":"comment","created_at":"2026-12-01T00:00:00Z","attachments":[{"id":"a-impl-2","name":"impl.md","content_type":"text/markdown"}]},
+    {"id":"c-impl-2","type":"comment","created_at":"2026-12-02T00:00:00Z","attachments":[{"id":"a-impl-3","name":"impl.md","content_type":"text/markdown"}]},
+    {"id":"c-old","type":"comment","created_at":"2026-12-03T00:00:00Z","attachments":[{"id":"a-impl-1","name":"impl.md","content_type":"text/markdown"}]},
+    {"id":"c-security","type":"comment","created_at":"2026-12-04T00:00:00Z","attachments":[{"id":"a-1","name":"security.md","content_type":"text/markdown"}]}
+  ]}'
   exit 0
 fi
 prev=""
@@ -86,7 +88,7 @@ for arg in "$@"; do
   prev="$arg"
 done
 if [ -n "$FAKE_MULTICA_FAIL" ]; then echo "server error" >&2; exit 1; fi
-echo '{"id":"c-1","attachments":[{"id":"a-1","name":"security.md","version":1}]}'
+echo '{"id":"c-1","attachments":[{"id":"a-1","name":"security.md","version":99}]}'
 """
 
 

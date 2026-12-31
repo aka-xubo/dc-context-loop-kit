@@ -2,7 +2,7 @@
 
 Agent 只写 `security-body.md`。`scripts/validate_security.py` 校验正文，`scripts/finish.py` 在前面加入 Issue、计划、计划附件 ID、实现、分支和 Commit 字段，生成最终报告。
 
-正文固定包含审查范围、威胁模型、覆盖清单、安全检查、正式发现、待确认项、已驳回候选、结论和限制。
+正文固定包含审查范围、威胁模型、覆盖清单、安全检查、正式发现、待确认项、结论和限制。
 
 ```markdown
 ### 审查范围
@@ -57,9 +57,6 @@ Agent 只写 `security-body.md`。`scripts/validate_security.py` 校验正文，
 - 确认步骤：<如何补齐证据>
 - 待确认影响：<证据成立时可能影响的资产和主体>
 - 影响门禁判断：是
-
-### 已驳回候选
-- 无
 
 ### 结论和限制
 - 门禁级别：HIGH

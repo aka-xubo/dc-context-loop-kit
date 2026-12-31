@@ -80,27 +80,5 @@ class ValidateSecurityTest(unittest.TestCase):
         review = parse_body(body)
         self.assertEqual(review.conclusion, "通过")
 
-    def test_duplicate_finding_ids_are_rejected(self):
-        finding = """### 已驳回候选
-#### S1 历史代码
-- 位置：src/old.py:1
-- 理由：变更前已存在
-- 证据：旧提交
-"""
-        body = BODY.replace("### 已驳回候选\n- 无", finding).replace(
-            "### 待确认项\n- 无",
-            """### 待确认项
-#### S1 同一信号
-- 位置：src/a.py:1
-- 缺失证据：攻击者可控性
-- 确认步骤：检查调用方
-- 待确认影响：SSRF
-- 影响门禁判断：是
-""",
-        ).replace("结论：通过", "结论：未完成")
-        with self.assertRaisesRegex(ValueError, "发现编号重复"):
-            parse_body(body)
-
-
 if __name__ == "__main__":
     unittest.main()

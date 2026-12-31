@@ -81,7 +81,7 @@ fetch 或检出失败、应用启动不了，或者没有任何真实入口可�
 
 验收结束后先停止本次启动的应用和服务。
 
-发布前运行 `multica issue comment list <issue_no> --full --output json`，读取同名 `impl.md` 的历史附件。只匹配当前 `<实现附件 ID>`，直接使用服务端返回的版本字段生成 `impl.md-v<n>`。没有该附件、缺少版本字段或命令失败时停止发布并报告原始错误。发布带附件的评论后，从本次评论返回结果或按评论 ID 回读的同一条评论中读取 `verify.md` 的服务端版本，生成 `verify.md-v<n>`，不能用历史附件顺序代替。
+发布前运行 `multica issue comment list <issue_no> --full --output json`，按完整评论时间线计算当前 `<实现附件 ID>` 对应的 `impl.md` 版本。发布带附件的评论后，重新读取完整评论时间线，计算本次 `verify.md` 的版本。版本只统计未删除的 `comment` 评论中的附件，按同名同 `content_type` 分组，按 `created_at` 升序、同时间按附件 ID 字典序升序编号，不读取 `version`、`display_version` 等字段。没有目标附件或命令失败时停止发布并报告原始错误。
 
 参考 `references/verify-template.md` 把验收记录写入 `<operation-dir>/verify-body.md`，然后运行：
 
@@ -96,7 +96,7 @@ python3 <skill-dir>/scripts/finish.py <issue_no> \
   --cleanup <operation-dir>
 ```
 
-脚本校验验收记录，实时解析实现附件的产品版本，按逐项结果得出结论，生成验收文件和总结评论并发布。带 `verify.md` 时把 `<结论>|impl.md-v<n>|verify.md-v<n>` 写入 `需求验收结论`，无法生成报告时只写 `<结论>|impl.md-v<n>`，并读回核对；结论为 `不通过` 时再用 `multica issue status <issue_no> in_progress --no-start` 把 Issue 退回 `in_progress` 并读回核对，然后移除 worktree、删除临时文件，最后输出结果 JSON。校验失败时按报错修正 `verify-body.md` 后重新运行，不通过删除验收项或改写结果来绕过校验。
+脚本校验验收记录，按评论时间线计算实现附件版本，按逐项结果得出结论，生成验收文件和总结评论并发布。带 `verify.md` 时把 `<结论>|impl.md-v<n>|verify.md-v<n>` 写入 `需求验收结论`，无法生成报告时只写 `<结论>|impl.md-v<n>`，并读回核对。这里的两个版本分别是当前实现附件和本次验收报告附件的时间线版本。结论为 `不通过` 时再用 `multica issue status <issue_no> in_progress --no-start` 把 Issue 退回 `in_progress` 并读回核对，然后移除 worktree、删除临时文件，最后输出结果 JSON。校验失败时按报错修正 `verify-body.md` 后重新运行，不通过删除验收项或改写结果来绕过校验。
 
 其他两种情况，去掉 `--body`、`--url`：
 

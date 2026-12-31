@@ -40,11 +40,15 @@ case "$1 $2 $3" in
   "issue comment list")
     if [ -n "$FAKE_FAIL_COMMENT_LIST" ]; then echo "comment list error" >&2; exit 1; fi
     echo '{"comments":[
-      {"id":"c-impl-1","attachments":[{"id":"a-impl-1","name":"impl.md","version":1}]},
-      {"id":"c-plan","attachments":[{"id":"a-plan-1","name":"plan.md","version":1}]},
-      {"id":"c-impl-2","attachments":[{"id":"a-impl-2","name":"impl.md","version":2}]},
-      {"id":"c-impl-3","attachments":[{"id":"a-impl-3","name":"impl.md","version":3}]},
-      {"id":"c-1","attachments":[{"id":"v-1","name":"verify.md","version":5}]}
+      {"id":"c-impl-1","type":"comment","created_at":"2026-12-01T00:00:00Z","attachments":[{"id":"a-impl-1","name":"impl.md","content_type":"text/markdown"}]},
+      {"id":"c-plan","type":"comment","created_at":"2026-12-01T00:00:00Z","attachments":[{"id":"a-plan-1","name":"plan.md","content_type":"text/markdown"}]},
+      {"id":"c-impl-2","type":"comment","created_at":"2026-12-02T00:00:00Z","attachments":[{"id":"a-impl-2","name":"impl.md","content_type":"text/markdown"}]},
+      {"id":"c-impl-3","type":"comment","created_at":"2026-12-03T00:00:00Z","attachments":[{"id":"a-impl-3","name":"impl.md","content_type":"text/markdown"}]},
+      {"id":"c-verify-1","type":"comment","created_at":"2026-12-01T00:00:00Z","attachments":[{"id":"v-0","name":"verify.md","content_type":"text/markdown"}]},
+      {"id":"c-verify-2","type":"comment","created_at":"2026-12-02T00:00:00Z","attachments":[{"id":"v-2","name":"verify.md","content_type":"text/markdown"}]},
+      {"id":"c-verify-3","type":"comment","created_at":"2026-12-03T00:00:00Z","attachments":[{"id":"v-3","name":"verify.md","content_type":"text/markdown"}]},
+      {"id":"c-verify-4","type":"comment","created_at":"2026-12-04T00:00:00Z","attachments":[{"id":"v-4","name":"verify.md","content_type":"text/markdown"}]},
+      {"id":"c-1","type":"comment","created_at":"2026-12-05T00:00:00Z","attachments":[{"id":"v-1","name":"verify.md","content_type":"text/markdown"}]}
     ]}' ;;
   "issue property set")
     prev=""

@@ -1,4 +1,4 @@
 interface:
   display_name: "Issue Verify"
   short_description: "在真实环境验收 Issue 功能并同步需求验收结论"
-  default_prompt: "使用 $issue-verify 读取最新同名 impl.md，从其中的计划附件 ID 下载对应 plan.md，实现结论为未完成时不验收；用 validate_verify.py items 列出自动验收项；有访问地址时直接使用，没有时用 git worktree 把实现 Commit 检出到操作目录启动应用，不切换用户工作区；通过真实接口、命令或页面逐项观察，把每个自动项的结果写入 verify-body.md；用 finish.py 生成验收文件和总结评论、发布、写入并读回需求验收结论，并移除 worktree、删除临时文件；无法开始验收时用 finish.py --blocked 发布说明评论；不向用户提问。"
+  default_prompt: "使用 $issue-verify 按技能规则读取实际采用的 impl.md，从其中的计划附件 ID 下载对应 plan.md，实现结论为未完成时不验收；用 validate_verify.py items 列出自动验收项；有访问地址时直接使用，没有时用 git worktree 把实现 Commit 检出到操作目录启动应用，不切换用户工作区；通过真实接口、命令或页面逐项观察，把每个自动项的结果写入 verify-body.md；用 finish.py 生成验收文件和总结评论、发布、写入并读回需求验收结论，并移除 worktree、删除临时文件；无法开始验收时用 finish.py --blocked 发布说明评论；不向用户提问。"

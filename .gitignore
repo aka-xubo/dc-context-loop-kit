@@ -4,7 +4,13 @@
 .agents/skills/
 
 # Delivery proof definitions, generated views, and local evidence stay in the Issue.
-docs/交付证明/
+docs/
 
 # Finder metadata is never source code.
 .DS_Store
+
+.ops/
+
+.issue-ops/
+
+.claude/

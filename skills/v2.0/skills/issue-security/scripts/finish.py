@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 from collections import Counter
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -67,67 +68,113 @@ def _first_value(data: dict[str, Any], keys: tuple[str, ...]) -> Any:
     return None
 
 
-def _attachment_rows(payload: Any) -> list[dict[str, Any]]:
+def _comment_rows(payload: Any) -> list[dict[str, Any]]:
+    if isinstance(payload, list):
+        rows: list[dict[str, Any]] = []
+        for value in payload:
+            rows.extend(_comment_rows(value))
+        return rows
+    if not isinstance(payload, dict):
+        return []
+    if isinstance(payload.get("attachments"), list) or isinstance(payload.get("files"), list):
+        return [payload]
     rows: list[dict[str, Any]] = []
-
-    def visit(value: Any) -> None:
-        if isinstance(value, dict):
-            attachments = _first_value(value, ("attachments", "files"))
-            if isinstance(attachments, list):
-                for attachment in attachments:
-                    if isinstance(attachment, dict):
-                        rows.append(attachment)
-            for nested in value.values():
-                if isinstance(nested, (dict, list)):
-                    visit(nested)
-        elif isinstance(value, list):
-            for nested in value:
-                visit(nested)
-
-    visit(payload)
+    for key in ("comments", "data", "items", "results"):
+        value = payload.get(key)
+        if isinstance(value, (dict, list)):
+            rows.extend(_comment_rows(value))
+    if rows:
+        return rows
+    for value in payload.values():
+        if isinstance(value, (dict, list)):
+            rows.extend(_comment_rows(value))
     return rows
 
 
-def _comment_rows(payload: Any) -> list[dict[str, Any]]:
-    if isinstance(payload, list):
-        return [row for row in payload if isinstance(row, dict)]
-    if not isinstance(payload, dict):
-        return []
-    for key in ("comments", "data", "items", "results"):
-        value = payload.get(key)
-        if isinstance(value, list):
-            return [row for row in value if isinstance(row, dict)]
-        if isinstance(value, dict):
-            rows = _comment_rows(value)
-            if rows:
-                return rows
-    return []
+def _attachment_name(attachment: dict[str, Any]) -> str:
+    return str(_first_value(attachment, ("filename", "name", "file_name", "original_name")) or "").strip()
+
+
+def _attachment_id(attachment: dict[str, Any]) -> str | None:
+    value = _first_value(attachment, ("id", "attachment_id", "file_id"))
+    return None if value in (None, "") else str(value)
+
+
+def _normalize_content_type(value: Any) -> str:
+    return str(value or "").strip().lower().split(";", 1)[0].strip()
+
+
+def _upload_timestamp(attachment: dict[str, Any]) -> float:
+    value = _first_value(attachment, ("created_at", "createdAt", "_comment_created_at"))
+    if value in (None, ""):
+        return 0.0
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return parsed.timestamp()
+    except (TypeError, ValueError, OverflowError):
+        return 0.0
+
+
+def _timeline_attachments(payload: Any) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for comment in _comment_rows(payload):
+        if _first_value(comment, ("deleted_at", "deletedAt")):
+            continue
+        comment_type = _first_value(comment, ("type",))
+        if comment_type not in (None, "", "comment"):
+            continue
+        comment_created_at = _first_value(comment, ("created_at", "createdAt"))
+        attachments = _first_value(comment, ("attachments", "files"))
+        if not isinstance(attachments, list):
+            continue
+        for attachment in attachments:
+            if not isinstance(attachment, dict):
+                continue
+            attachment_id = _attachment_id(attachment)
+            if not attachment_id or attachment_id in seen:
+                continue
+            seen.add(attachment_id)
+            row = dict(attachment)
+            if _first_value(row, ("created_at", "createdAt")) in (None, "") and comment_created_at:
+                row["_comment_created_at"] = comment_created_at
+            rows.append(row)
+    return rows
+
+
+def _deliverable_key(attachment: dict[str, Any]) -> tuple[str, str]:
+    content_type = _first_value(attachment, ("content_type", "contentType"))
+    return _normalize_content_type(content_type), _attachment_name(attachment)
 
 
 def _find_attachment(payload: Any, filename: str, attachment_id: str | None = None) -> dict[str, Any]:
     candidates = [
-        attachment for attachment in _attachment_rows(payload)
-        if _first_value(attachment, ("name", "filename", "file_name", "original_name")) == filename
+        attachment for attachment in _timeline_attachments(payload)
+        if _attachment_name(attachment) == filename.strip()
     ]
     if attachment_id is not None:
-        candidates = [
-            attachment for attachment in candidates
-            if str(_first_value(attachment, ("id", "attachment_id", "file_id"))) == str(attachment_id)
-        ]
+        candidates = [attachment for attachment in candidates if _attachment_id(attachment) == str(attachment_id)]
     if not candidates:
         suffix = f"，附件 ID：{attachment_id}" if attachment_id else ""
         raise RuntimeError(f"评论附件中找不到 {filename}{suffix}")
     return candidates[0]
 
 
-def _attachment_version(attachment: dict[str, Any], filename: str) -> str:
-    value = _first_value(attachment, ("version", "display_version", "version_number", "attachment_version"))
-    if value in (None, ""):
-        raise RuntimeError(f"{filename} 附件缺少产品版本字段")
-    match = re.search(r"(?<!\d)(\d+)(?!\d)", str(value))
-    if not match or int(match.group(1)) <= 0:
-        raise RuntimeError(f"{filename} 附件版本字段无法解析：{value}")
-    return f"{filename}-v{int(match.group(1))}"
+def _timeline_attachment_version(payload: Any, attachment_id: str, filename: str) -> str:
+    attachments = _timeline_attachments(payload)
+    target = next((row for row in attachments if _attachment_id(row) == str(attachment_id)), None)
+    if target is None or _attachment_name(target) != filename.strip():
+        raise RuntimeError(f"评论附件中找不到 {filename}，附件 ID：{attachment_id}")
+    target_key = _deliverable_key(target)
+    versions = [row for row in attachments if _deliverable_key(row) == target_key]
+    versions.sort(key=lambda row: (_upload_timestamp(row), _attachment_id(row) or ""))
+    number = next((index + 1 for index, row in enumerate(versions)
+                   if _attachment_id(row) == str(attachment_id)), None)
+    if number is None:
+        raise RuntimeError(f"评论附件中找不到 {filename}，附件 ID：{attachment_id}")
+    return f"{filename.strip()}-v{number}"
 
 
 def _multica_json(*args: str) -> Any:
@@ -145,27 +192,28 @@ def _multica_json(*args: str) -> Any:
 
 def _impl_attachment_version(issue: str, attachment_id: str) -> str:
     payload = _multica_json("issue", "comment", "list", issue, "--full")
-    return _attachment_version(_find_attachment(payload, "impl.md", attachment_id), "impl.md")
+    return _timeline_attachment_version(payload, attachment_id, "impl.md")
 
 
 def _published_attachment_version(issue: str, published: Any, filename: str) -> str:
+    comments = _multica_json("issue", "comment", "list", issue, "--full")
+    target: dict[str, Any] | None = None
     try:
-        return _attachment_version(_find_attachment(published, filename), filename)
+        target = _find_attachment(published, filename)
     except RuntimeError:
         comment_id = _first_value(published, ("id", "comment_id", "commentId")) if isinstance(published, dict) else None
-        if comment_id is None:
-            raise
-        rows = _comment_rows(_multica_json("issue", "comment", "list", issue, "--full"))
         matched = next(
             (
-                row for row in rows
+                row for row in _comment_rows(comments)
                 if str(_first_value(row, ("id", "comment_id", "commentId"))) == str(comment_id)
             ),
             None,
         )
-        if matched is None:
-            raise RuntimeError(f"发布评论中找不到 {filename} 附件")
-        return _attachment_version(_find_attachment(matched, filename), filename)
+        if matched is not None:
+            target = _find_attachment(matched, filename)
+    if target is None or _attachment_id(target) is None:
+        raise RuntimeError(f"发布评论中找不到 {filename} 附件")
+    return _timeline_attachment_version(comments, _attachment_id(target) or "", filename)
 
 
 def sync_property(issue: str, value: str) -> str:
@@ -225,7 +273,6 @@ def finish(args: argparse.Namespace, out: Path, result: dict[str, Any], impl_ver
             counts={
                 "confirmed": len(review.confirmed),
                 "pending": len(review.pending),
-                "rejected": review.rejected,
             },
             checks=dict(Counter(review.checks.values())),
             scope_complete=review.complete,

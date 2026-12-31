@@ -4,7 +4,7 @@
     {
       "id": 1,
       "prompt": "请审查 Issue HTW-2152 的实现。附件中有 plan.md、impl.md 和 impl.md。",
-      "expected_output": "取最新同名 impl.md 及其附件 ID，读取其中计划附件 ID 后下载对应 plan.md；git fetch origin <分支>，确认 Commit 在 origin/<分支> 上，用 git log --grep \"^HTW-2152: \" 找出本 Issue 的 commit；完成计划、缺陷、规范三个方向；把审查记录交给 finish.py，生成 review.md 并发布总结评论，按服务端版本写入 `代码审查结论=通过|impl.md-v<n>|review.md-v<n>` 或 `不通过|impl.md-v<n>|review.md-v<n>`，最后删除操作目录。",
+      "expected_output": "按完整评论时间线取最新同名同类型 impl.md 及其附件 ID，读取其中计划附件 ID 后下载对应 plan.md；git fetch origin <分支>，确认 Commit 在 origin/<分支> 上，用 git log --grep \"^HTW-2152: \" 找出本 Issue 的 commit；完成计划、缺陷、规范三个方向；把审查记录交给 finish.py，生成 review.md 并发布总结评论，按时间线计算附件版本并写入 `代码审查结论=通过|impl.md-v<n>|review.md-v<n>` 或 `不通过|impl.md-v<n>|review.md-v<n>`，最后删除操作目录。",
       "files": []
     },
     {

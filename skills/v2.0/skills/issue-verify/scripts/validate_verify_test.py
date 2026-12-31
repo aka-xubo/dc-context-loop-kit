@@ -26,26 +26,54 @@ def replace(text: str, old: str, new: str) -> str:
 
 
 class ValidateVerifyTest(unittest.TestCase):
-    def test_resolve_attachment_version_requires_server_version(self) -> None:
+    def test_resolve_attachment_version_uses_timeline_order(self) -> None:
         payload = {
             "comments": [
-                {"attachments": [{"id": "z", "name": "impl.md", "version": 2}]},
-                {"attachments": [{"id": "a", "name": "impl.md", "version": 1}]},
-                {"attachments": [{"id": "m", "name": "review.md", "version": 1}]},
+                {"type": "comment", "created_at": "2026-12-03T00:00:00Z",
+                 "attachments": [{"id": "z", "name": "impl.md", "content_type": "TEXT/MARKDOWN"}]},
+                {"type": "comment", "created_at": "2026-12-01T00:00:00Z",
+                 "attachments": [{"id": "a", "name": "impl.md", "content_type": "text/markdown"}]},
+                {"type": "comment", "created_at": "2026-12-02T00:00:00Z",
+                 "attachments": [{"id": "m", "name": "review.md", "content_type": "text/markdown"}]},
             ]
         }
         self.assertEqual(resolve_attachment_version(payload, "z"), "impl.md-v2")
 
-    def test_resolve_attachment_version_prefers_server_version(self) -> None:
-        payload = {"comments": [{"attachments": [
-            {"id": "a", "name": "impl.md", "created_at": "2026-12-01T00:00:00Z", "version": "第 7 版"},
-        ]}]}
-        self.assertEqual(resolve_attachment_version(payload, "a"), "impl.md-v7")
+    def test_resolve_attachment_version_normalizes_type_and_filename(self) -> None:
+        payload = {"comments": [
+            {"created_at": "2026-12-01T00:00:00Z", "attachments": [
+                {"id": "a", "name": "impl.md", "content_type": "text/markdown; charset=utf-8"},
+                {"id": "x", "name": "impl.md", "content_type": "application/octet-stream"},
+            ]},
+            {"created_at": "2026-12-02T00:00:00Z", "attachments": [
+                {"id": "b", "filename": "impl.md", "content_type": "TEXT/MARKDOWN"},
+            ]},
+        ]}
+        self.assertEqual(resolve_attachment_version(payload, "b", " impl.md "), "impl.md-v2")
 
-    def test_resolve_attachment_version_rejects_missing_server_version(self) -> None:
-        payload = {"comments": [{"attachments": [{"id": "a", "name": "impl.md"}]}]}
-        with self.assertRaisesRegex(RuntimeError, "缺少产品版本字段"):
-            resolve_attachment_version(payload, "a")
+    def test_resolve_attachment_version_filters_deleted_non_comment_and_duplicate(self) -> None:
+        payload = {"comments": [
+            {"type": "comment", "created_at": "2026-12-01T00:00:00Z",
+             "attachments": [{"id": "a", "name": "impl.md", "content_type": "text/markdown"}]},
+            {"type": "comment", "deleted_at": "2026-12-02T00:00:00Z",
+             "attachments": [{"id": "deleted", "name": "impl.md", "content_type": "text/markdown"}]},
+            {"type": "system", "created_at": "2026-12-03T00:00:00Z",
+             "attachments": [{"id": "system", "name": "impl.md", "content_type": "text/markdown"}]},
+            {"type": "comment", "created_at": "2026-12-04T00:00:00Z",
+             "attachments": [{"id": "a", "name": "impl.md", "content_type": "text/markdown"}]},
+            {"type": "comment", "created_at": "2026-12-05T00:00:00Z",
+             "attachments": [{"id": "b", "name": "impl.md", "content_type": "text/markdown"}]},
+        ]}
+        self.assertEqual(resolve_attachment_version(payload, "b"), "impl.md-v2")
+
+    def test_resolve_attachment_version_ties_by_attachment_id(self) -> None:
+        payload = {"comments": [
+            {"created_at": "2026-12-01T00:00:00Z",
+             "attachments": [{"id": "z", "name": "impl.md", "content_type": "text/markdown"}]},
+            {"created_at": "2026-12-01T00:00:00Z",
+             "attachments": [{"id": "a", "name": "impl.md", "content_type": "text/markdown"}]},
+        ]}
+        self.assertEqual(resolve_attachment_version(payload, "z"), "impl.md-v2")
 
     def test_resolve_attachment_version_rejects_unknown_attachment(self) -> None:
         with self.assertRaisesRegex(RuntimeError, "找不到 impl.md"):

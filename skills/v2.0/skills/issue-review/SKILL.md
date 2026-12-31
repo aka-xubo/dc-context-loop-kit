@@ -81,7 +81,7 @@ fetch 失败、Commit 不在 `origin/<分支>` 上，或没有找到本 Issue �
 
 ### 4. 发布
 
-发布前运行 `multica issue comment list <issue_no> --full --output json`，读取当前 `<实现附件 ID>` 对应的 `impl.md` 服务端版本。新报告仍使用固定文件名 `review.md`，发布后从本次评论返回的附件版本字段读取 `review.md` 的服务端版本。
+发布前运行 `multica issue comment list <issue_no> --full --output json`，按完整评论时间线计算当前 `<实现附件 ID>` 对应的 `impl.md` 版本。新报告仍使用固定文件名 `review.md`，发布后重新读取完整评论时间线，计算本次附件的 `review.md` 版本。写入 `代码审查结论` 的两个版本分别是当前实现附件和本次审查报告附件的时间线版本。版本只统计未删除的 `comment` 评论中的附件，按同名同 `content_type` 分组，按 `created_at` 升序、同时间按附件 ID 字典序升序编号，不读取任何服务端版本字段。
 
 参考 `references/review-template.md` 把审查记录写入 `<operation-dir>/review-body.md`，然后运行：
 

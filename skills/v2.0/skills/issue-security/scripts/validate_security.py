@@ -15,7 +15,6 @@ FINDING_FIELDS = {
         "数据流", "现有控制", "证据", "利用路径", "影响", "归因", "修复建议", "独立复核",
     ),
     "待确认项": ("位置", "缺失证据", "确认步骤", "待确认影响", "影响门禁判断"),
-    "已驳回候选": ("位置", "理由", "证据"),
 }
 SECTIONS = ("审查范围", "威胁模型", "覆盖清单", "安全检查", *FINDING_FIELDS, "结论和限制")
 FILE_ROW = re.compile(r"- `([^`]+)`[：:]\s*(reviewed|not_applicable|excluded|unavailable)[，,]\s*(\S.*)")
@@ -33,7 +32,6 @@ class Review:
     confirmed: dict[str, str]
     pending: dict[str, str]
     pending_gate: dict[str, str]
-    rejected: int
     scope_complete: bool
 
     @property
@@ -65,7 +63,6 @@ class Review:
             "检查类别": " · ".join(f"{key} {count}" for key, count in Counter(self.checks.values()).items()),
             "正式发现": str(len(self.confirmed)),
             "待确认项": str(len(self.pending)),
-            "已驳回候选": str(self.rejected),
         }
 
 
@@ -167,7 +164,7 @@ def parse_body(body: str) -> Review:
     checks = statuses(sections["安全检查"], "安全检查", CHECK_ROW)
     if not checks:
         raise ValueError("安全检查至少记录一个检查类别")
-    review = Review(files, checks, {}, {}, {}, 0, scope_values["覆盖完整"] == "是")
+    review = Review(files, checks, {}, {}, {}, scope_values["覆盖完整"] == "是")
     seen = set()
     for name, required in FINDING_FIELDS.items():
         if sections[name] == ["- 无"]:
@@ -196,8 +193,6 @@ def parse_body(body: str) -> Review:
                     raise ValueError(f"{number} 影响门禁判断必须为“是”或“否”")
                 review.pending[number] = values["缺失证据"]
                 review.pending_gate[number] = values["影响门禁判断"]
-            else:
-                review.rejected += 1
     conclusion = fields(sections["结论和限制"], "结论和限制", ("门禁级别", "结论", "说明"))
     if conclusion["门禁级别"] != DEFAULT_GATE:
         raise ValueError(f"门禁级别必须为 {DEFAULT_GATE}")

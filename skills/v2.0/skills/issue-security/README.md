@@ -1,6 +1,6 @@
 # Issue Security
 
-`issue-security` 按产品版本字段读取 `issue-tdd` 生成的最新同名 `impl.md`，从中取得分支和头 Commit，计算当前 Issue 的实现 Commit 范围并执行安全专项审查。审查只覆盖这些 Commit 的 patch。
+`issue-security` 按完整评论时间线计算并读取 `issue-tdd` 生成的最新同名同类型 `impl.md`，从中取得分支和头 Commit，计算当前 Issue 的实现 Commit 范围并执行安全专项审查。审查只覆盖这些 Commit 的 patch。
 
 ## 产出
 

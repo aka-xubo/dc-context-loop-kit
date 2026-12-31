@@ -1,4 +1,4 @@
 interface:
   display_name: "Issue Security"
   short_description: "按 Issue 精确 diff 和威胁模型审查安全风险并发布 Markdown 报告"
-  default_prompt: "使用 $issue-security 按产品版本字段读取最新同名 impl.md，记录实现附件 ID和版本，并按其中的计划附件 ID 下载对应 plan.md。从 impl.md 读取分支和头 Commit，计算当前 Issue 的实现 Commit 范围，只审查这些 Commit 的 patch。建立威胁模型和覆盖清单，检查适用的安全类别，记录可复核的正式发现并独立复核。使用 HIGH 门禁，生成并发布 security.md，从本次评论读取报告版本，同步安全审查结论扩展属性。不运行应用，不修改代码或 Issue 状态。"
+  default_prompt: "使用 $issue-security 按技能规则取得实际采用的 impl.md，记录实现附件 ID，并按其中的计划附件 ID 下载对应 plan.md。从 impl.md 读取分支和头 Commit，计算当前 Issue 的实现 Commit 范围，只审查这些 Commit 的 patch。建立威胁模型和覆盖清单，检查适用的安全类别，记录可复核的正式发现并独立复核。使用 HIGH 门禁，生成并发布 security.md，同步安全审查结论扩展属性。不运行应用，不修改代码或 Issue 状态。"

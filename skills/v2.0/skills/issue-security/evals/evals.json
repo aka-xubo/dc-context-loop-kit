@@ -4,7 +4,7 @@
     {
       "id": 1,
       "prompt": "请对 Issue HTW-2152 做安全专项审查。评论附件中有两个同名 impl.md 和两个同名 plan.md。",
-      "expected_output": "按产品版本字段取最新同名 impl.md，从 issue-tdd 生成的实现文件读取分支、头 Commit 及计划附件 ID，只下载该 ID 对应的 TDD 计划；按 Issue 编号找出实现 Commit 的精确范围，建立覆盖和威胁模型，检查适用的安全类别，生成并发布 security.md。",
+      "expected_output": "按完整评论时间线计算并取得最新同名同类型 impl.md，从 issue-tdd 生成的实现文件读取分支、头 Commit 及计划附件 ID，只下载该 ID 对应的 TDD 计划；按 Issue 编号找出实现 Commit 的精确范围，建立覆盖和威胁模型，检查适用的安全类别，生成并发布 security.md。",
       "files": []
     },
     {
@@ -22,7 +22,7 @@
     {
       "id": 4,
       "prompt": "代码命中了 SSRF 模式，但只能确认 URL 来自内部配置，无法证明攻击者可控。",
-      "expected_output": "不把它写成正式漏洞，放入待确认项或已驳回候选，并列出缺失证据和确认方法；如果该证据可能改变 HIGH 门禁判断，结论为未完成。",
+      "expected_output": "不把它写成正式漏洞，放入待确认项，并列出缺失证据和确认方法；如果该证据可能改变 HIGH 门禁判断，结论为未完成。",
       "files": []
     },
     {
